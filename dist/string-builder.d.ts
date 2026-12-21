@@ -1,10 +1,17 @@
 import List from "@jyostudio/list";
-declare const CONSTRUCTOR_SYMBOL: unique symbol;
 /**
  * 表示可变字符字符串。
  */
 export default class StringBuilder {
     #private;
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload;
+    /**
+     * [私有]设置长度的重载实现。
+     */
+    private static readonly setLengthOverload;
     /**
      * 键值对，允许通过索引访问字符。
      */
@@ -46,16 +53,14 @@ export default class StringBuilder {
      */
     constructor(value: string, startIndex: number, length: number);
     /**
-     * [私有]构造函数的内部实现。
-     * @param params 构造函数参数。
-     * @returns StringBuilder 实例。
-     */
-    private static [CONSTRUCTOR_SYMBOL];
-    /**
      * 实现迭代器接口。
      * @returns 字符迭代器。
      */
     [Symbol.iterator](): Iterator<string>;
+    /**
+     * [私有]追加内容的重载实现。
+     */
+    private static readonly appendOverload;
     /**
      * 向此实例追加指定的布尔值的字符串表示形式。
      * @param value 要追加的布尔值。
@@ -110,6 +115,10 @@ export default class StringBuilder {
      */
     append(value: object): StringBuilder;
     /**
+     * [私有]追加换行符的重载实现。
+     */
+    private static readonly appendLineOverload;
+    /**
      * 将默认的行终止符追加到当前 StringBuilder 对象的末尾。
      * @returns 完成追加操作后对此实例的引用。
      */
@@ -121,10 +130,18 @@ export default class StringBuilder {
      */
     appendLine(value: string): StringBuilder;
     /**
+     * [私有]清空内容的重载实现。
+     */
+    private static readonly clearOverload;
+    /**
      * 从当前 StringBuilder 实例中移除所有字符。
      * @returns 其 StringBuilder.Length 为 0（零）的对象。
      */
     clear(): StringBuilder;
+    /**
+     * [私有]复制字符到目标数组的重载实现。
+     */
+    private static readonly copyToOverload;
     /**
      * 将此实例的指定段中的字符复制到目标数组的指定段中。
      * @param sourceIndex 此实例中开始复制字符的位置。索引是从零开始的。
@@ -133,6 +150,10 @@ export default class StringBuilder {
      * @param count 要复制的字符数。
      */
     copyTo(sourceIndex: number, destination: string[], destinationIndex: number, count: number): void;
+    /**
+     * [私有]插入内容的重载实现。
+     */
+    private static readonly insertOverload;
     /**
      * 向此实例的指定位置插入布尔值的字符串表示形式。
      * @param index 插入的位置。
@@ -186,12 +207,20 @@ export default class StringBuilder {
      */
     insert(index: number, value: object): StringBuilder;
     /**
+     * [私有]移除指定范围字符的重载实现。
+     */
+    private static readonly removeOverload;
+    /**
      * 将指定范围的字符从此实例中移除。
      * @param startIndex 此实例中开始移除操作的从零开始的位置。
      * @param length 要删除的字符数。
      * @returns 切除操作完成后对此实例的引用。
      */
     remove(startIndex: number, length: number): StringBuilder;
+    /**
+     * [私有]替换字符的重载实现。
+     */
+    private static readonly replaceOverload;
     /**
      * 将此实例中出现的所有指定字符替换为其他指定字符。
      * @param oldValue 要替换的字符。
@@ -209,6 +238,10 @@ export default class StringBuilder {
      */
     replace(oldValue: string, newValue: string, startIndex: number, count: number): StringBuilder;
     /**
+     * [私有]转换为字符串的重载实现。
+     */
+    private static readonly toStringOverload;
+    /**
      * 将此实例的值转换为 String。
      * @returns 其值与此实例相同的字符串。
      */
@@ -221,5 +254,4 @@ export default class StringBuilder {
      */
     toString(startIndex: number, length: number): string;
 }
-export {};
 //# sourceMappingURL=string-builder.d.ts.map

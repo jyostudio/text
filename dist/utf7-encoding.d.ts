@@ -1,0 +1,155 @@
+import Encoding from "./encoding";
+/**
+ * 表示 Unicode 字符的 UTF-7 字符编码。
+ */
+export default class UTF7Encoding extends Encoding {
+    #private;
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload;
+    /**
+     * [私有]计算编码字节数的重载实现。
+     */
+    private static readonly getByteCountOverload;
+    /**
+     * [私有]编码字符串的重载实现。
+     */
+    private static readonly getBytesOverload;
+    /**
+     * [私有]计算解码字符数的重载实现。
+     */
+    private static readonly getCharCountOverload;
+    /**
+     * [私有]获取前导码的重载实现。UTF-7 没有前导码。
+     */
+    private static readonly getPreambleOverload;
+    /**
+     * [私有]解码字节数组的重载实现。
+     */
+    private static readonly getStringOverload;
+    /**
+     * 获取 UTF-7 编码的代码页标识符。
+     * @returns UTF-7 编码的代码页标识符。
+     */
+    get codePage(): number;
+    /**
+     * 获取 UTF-7 编码的名称。
+     * @returns UTF-7 编码的名称。
+     */
+    get bodyName(): string;
+    /**
+     * 获取 UTF-7 编码的显示名称。
+     * @returns UTF-7 编码的显示名称。
+     */
+    get encodingName(): string;
+    /**
+     * 获取与邮件代理头标记一起使用的当前编码的名称。
+     * @returns UTF-7 编码的名称。
+     */
+    get headerName(): string;
+    /**
+     * 获取一个值，该值指示浏览器客户端是否可以使用当前的编码显示内容。
+     * @returns 恒为 true。
+     */
+    get isBrowserDisplay(): boolean;
+    /**
+     * 获取一个值，该值指示浏览器客户端是否可以使用当前的编码保存内容。
+     * @returns 恒为 true。
+     */
+    get isBrowserSave(): boolean;
+    /**
+     * 获取一个值，该值指示邮件和新闻客户端是否可以使用当前的编码显示内容。
+     * @returns 恒为 true。
+     */
+    get isMailNewsDisplay(): boolean;
+    /**
+     * 获取一个值，该值指示邮件和新闻客户端是否可以使用当前的编码保存内容。
+     * @returns 恒为 true。
+     */
+    get isMailNewsSave(): boolean;
+    /**
+     * 获取一个值，该值指示当前的编码是否为只读。
+     * @returns 恒为 true。
+     */
+    get isReadOnly(): boolean;
+    /**
+     * 获取一个值，该值指示当前的编码是否使用单字节码位。
+     * @returns 恒为 false。
+     */
+    get isSingleByte(): boolean;
+    /**
+     * 获取与 Internet 分配号机构 (IANA) 注册的编码的名称。
+     * @returns UTF-7 编码的名称。
+     */
+    get webName(): string;
+    /**
+     * 获取当前编码的 Windows 代码页标识符。
+     * @returns UTF-7 的代码页。
+     */
+    get windowsCodePage(): number;
+    /**
+     * 初始化 UTF7Encoding 类的新实例。
+     */
+    constructor();
+    /**
+     * 使用指定的可选直接字符策略初始化 UTF7Encoding 类的新实例。
+     * @param allowOptionals 指示是否允许 Set O 中的可选字符直接编码。
+     */
+    constructor(allowOptionals: boolean);
+    /**
+     * 计算对指定字符串中的字符进行编码时所产生的字节数。
+     * @param s 包含要编码的字符集的字符串。
+     * @returns 对指定字符进行编码后生成的字节数。
+     */
+    getByteCount(s: string): number;
+    /**
+     * 将指定字符串中的所有字符编码为一个字节序列。
+     * @param s 包含要编码的字符集的字符串。
+     * @returns 一个字节数组，包含对指定的字符集进行编码的结果。
+     */
+    getBytes(s: string): Uint8Array;
+    /**
+     * 将指定字符串中的一组字符编码为一个字节序列。
+     * @param s 包含要编码的字符集的字符串。
+     * @param index 第一个要编码的字符的索引。
+     * @param count 要编码的字符的数目。
+     * @returns 一个字节数组，包含对指定的字符集进行编码的结果。
+     * @throws {RangeError} index 或 count 不可小于零，或不表示 s 中的有效范围。
+     */
+    getBytes(s: string, index: number, count: number): Uint8Array;
+    /**
+     * 计算对指定字节数组中的所有字节进行解码所产生的字符数。
+     * @param bytes 包含要解码的字节序列的字节数组。
+     * @returns 对指定字节序列进行解码所产生的字符数。
+     */
+    getCharCount(bytes: Uint8Array): number;
+    /**
+     * 计算对字节序列（从指定字节数组开始）进行解码所产生的字符数。
+     * @param bytes 包含要解码的字节序列的字节数组。
+     * @param index 第一个要解码的字节的索引。
+     * @param count 要解码的字节数。
+     * @returns 对指定字节序列进行解码所产生的字符数。
+     */
+    getCharCount(bytes: Uint8Array, index: number, count: number): number;
+    /**
+     * 返回 UTF-7 的前导码（为空）。
+     * @returns 长度为零的字节数组。
+     */
+    getPreamble(): Uint8Array;
+    /**
+     * 将指定字节数组中的所有字节解码为一个字符串。
+     * @param bytes 包含要解码的字节序列的字节数组。
+     * @returns 解码后的字符串。
+     */
+    getString(bytes: Uint8Array): string;
+    /**
+     * 将指定字节数组中的一个字节序列解码为一个字符串。
+     * @param bytes 包含要解码的字节序列的字节数组。
+     * @param index 第一个要解码的字节的索引。
+     * @param count 要解码的字节数。
+     * @returns 解码后的字符串。
+     */
+    getString(bytes: Uint8Array, index: number, count: number): string;
+}
+//# sourceMappingURL=utf7-encoding.d.ts.map

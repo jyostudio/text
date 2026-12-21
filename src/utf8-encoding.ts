@@ -2,12 +2,307 @@ import overload from "@jyostudio/overload";
 import Encoding from "./encoding";
 import EncodingInfo from "./encoding-info";
 
-const CONSTRUCTOR_SYMBOL = Symbol("constructor");
+const nativeTextEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+const nativeTextDecoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { ignoreBOM: true }) : null;
+
+/**
+ * 将 UTF-16 码元数组转换为字符串。
+ * @param units 待转换的 UTF-16 码元。
+ * @returns 转换后的字符串。
+ */
+function codeUnitsToString(units: number[]): string {
+    let result = "";
+    for (let i = 0; i < units.length; i += 4096) {
+        result += String.fromCharCode.apply(null, units.slice(i, i + 4096));
+    }
+    return result;
+}
+
+/**
+ * 计算字符串的 UTF-8 字节数。未配对的代理项按 U+FFFD 计入。
+ * @param str 待计算的字符串。
+ * @returns UTF-8 编码后的字节数。
+ */
+function utf8ByteCount(str: string): number {
+    let count = 0;
+    for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        if (code < 0x80) {
+            count += 1;
+        } else if (code < 0x800) {
+            count += 2;
+        } else if (code >= 0xD800 && code <= 0xDBFF) {
+            const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+            if (next >= 0xDC00 && next <= 0xDFFF) {
+                count += 4;
+                i++;
+            } else {
+                count += 3;
+            }
+        } else {
+            count += 3;
+        }
+    }
+    return count;
+}
+
+/**
+ * 将字符串编码为 UTF-8。
+ * @param str 待编码的字符串。
+ * @returns UTF-8 字节数组。
+ */
+function encodeUTF8(str: string): Uint8Array {
+    const out = new Uint8Array(str.length * 3);
+    let pos = 0;
+    for (let i = 0; i < str.length; i++) {
+        let code = str.charCodeAt(i);
+        if (code < 0x80) {
+            out[pos++] = code;
+        } else if (code < 0x800) {
+            out[pos++] = 0xC0 | (code >> 6);
+            out[pos++] = 0x80 | (code & 0x3F);
+        } else if (code >= 0xD800 && code <= 0xDBFF) {
+            const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+            if (next >= 0xDC00 && next <= 0xDFFF) {
+                code = 0x10000 + ((code - 0xD800) << 10) + (next - 0xDC00);
+                out[pos++] = 0xF0 | (code >> 18);
+                out[pos++] = 0x80 | ((code >> 12) & 0x3F);
+                out[pos++] = 0x80 | ((code >> 6) & 0x3F);
+                out[pos++] = 0x80 | (code & 0x3F);
+                i++;
+            } else {
+                out[pos++] = 0xEF;
+                out[pos++] = 0xBF;
+                out[pos++] = 0xBD;
+            }
+        } else if (code >= 0xDC00 && code <= 0xDFFF) {
+            out[pos++] = 0xEF;
+            out[pos++] = 0xBF;
+            out[pos++] = 0xBD;
+        } else {
+            out[pos++] = 0xE0 | (code >> 12);
+            out[pos++] = 0x80 | ((code >> 6) & 0x3F);
+            out[pos++] = 0x80 | (code & 0x3F);
+        }
+    }
+    return pos === out.length ? out : out.slice(0, pos);
+}
+
+/**
+ * 按 WHATWG 替换语义解码 UTF-8。
+ * @param bytes 源字节数组。
+ * @param start 起始位置。
+ * @param end 结束位置（不含）。
+ * @returns 解码后的字符串。
+ */
+function decodeUTF8(bytes: Uint8Array, start: number, end: number): string {
+    const units: number[] = [];
+    let codePoint = 0;
+    let needed = 0;
+    let lower = 0x80;
+    let upper = 0xBF;
+    let i = start;
+
+    const emit = (cp: number): void => {
+        if (cp > 0xFFFF) {
+            const value = cp - 0x10000;
+            units.push(0xD800 + (value >> 10), 0xDC00 + (value & 0x3FF));
+        } else {
+            units.push(cp);
+        }
+    };
+
+    while (i < end) {
+        const byte = bytes[i];
+        if (needed === 0) {
+            i++;
+            if (byte <= 0x7F) {
+                emit(byte);
+            } else if (byte >= 0xC2 && byte <= 0xDF) {
+                needed = 1;
+                codePoint = byte & 0x1F;
+                lower = 0x80;
+                upper = 0xBF;
+            } else if (byte >= 0xE0 && byte <= 0xEF) {
+                needed = 2;
+                codePoint = byte & 0x0F;
+                lower = byte === 0xE0 ? 0xA0 : 0x80;
+                upper = byte === 0xED ? 0x9F : 0xBF;
+            } else if (byte >= 0xF0 && byte <= 0xF4) {
+                needed = 3;
+                codePoint = byte & 0x07;
+                lower = byte === 0xF0 ? 0x90 : 0x80;
+                upper = byte === 0xF4 ? 0x8F : 0xBF;
+            } else {
+                emit(0xFFFD);
+            }
+        } else if (byte < lower || byte > upper) {
+            needed = 0;
+            codePoint = 0;
+            lower = 0x80;
+            upper = 0xBF;
+            emit(0xFFFD);
+        } else {
+            codePoint = (codePoint << 6) | (byte & 0x3F);
+            needed--;
+            lower = 0x80;
+            upper = 0xBF;
+            i++;
+            if (needed === 0) {
+                emit(codePoint);
+                codePoint = 0;
+            }
+        }
+    }
+
+    if (needed !== 0) {
+        emit(0xFFFD);
+    }
+    return codeUnitsToString(units);
+}
+
+/**
+ * 按替换语义计算 UTF-8 字节序列解码后的 UTF-16 码元数。
+ * @param bytes 源字节数组。
+ * @param start 起始位置。
+ * @param end 结束位置（不含）。
+ * @returns 解码后的 UTF-16 码元数。
+ */
+function utf8CharCount(bytes: Uint8Array, start: number, end: number): number {
+    let count = 0;
+    let codePoint = 0;
+    let needed = 0;
+    let lower = 0x80;
+    let upper = 0xBF;
+    let i = start;
+
+    while (i < end) {
+        const byte = bytes[i];
+        if (needed === 0) {
+            i++;
+            if (byte <= 0x7F) {
+                count += 1;
+            } else if (byte >= 0xC2 && byte <= 0xDF) {
+                needed = 1;
+                codePoint = byte & 0x1F;
+                lower = 0x80;
+                upper = 0xBF;
+            } else if (byte >= 0xE0 && byte <= 0xEF) {
+                needed = 2;
+                codePoint = byte & 0x0F;
+                lower = byte === 0xE0 ? 0xA0 : 0x80;
+                upper = byte === 0xED ? 0x9F : 0xBF;
+            } else if (byte >= 0xF0 && byte <= 0xF4) {
+                needed = 3;
+                codePoint = byte & 0x07;
+                lower = byte === 0xF0 ? 0x90 : 0x80;
+                upper = byte === 0xF4 ? 0x8F : 0xBF;
+            } else {
+                count += 1;
+            }
+        } else if (byte < lower || byte > upper) {
+            needed = 0;
+            codePoint = 0;
+            lower = 0x80;
+            upper = 0xBF;
+            count += 1;
+        } else {
+            codePoint = (codePoint << 6) | (byte & 0x3F);
+            needed--;
+            lower = 0x80;
+            upper = 0xBF;
+            i++;
+            if (needed === 0) {
+                count += codePoint > 0xFFFF ? 2 : 1;
+                codePoint = 0;
+            }
+        }
+    }
+
+    if (needed !== 0) {
+        count += 1;
+    }
+    return count;
+}
 
 /**
  * 表示 Unicode 字符的 UTF-8 字符编码。
  */
 export default class UTF8Encoding extends Encoding {
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload = overload()
+        .add([], function (this: UTF8Encoding) {
+            this.#emitUTF8Identifier = false;
+        })
+        .add([Boolean], function (this: UTF8Encoding, encoderShouldEmitUTF8Identifier: boolean) {
+            this.#emitUTF8Identifier = encoderShouldEmitUTF8Identifier;
+        })
+        .compile();
+
+    /**
+     * [私有]计算编码字节数的重载实现。
+     */
+    private static readonly getByteCountOverload = overload([String], function (s: string): number {
+        return utf8ByteCount(s);
+    }).compile();
+
+    /**
+     * [私有]编码字符串的重载实现。
+     */
+    private static readonly getBytesOverload = overload()
+        .add([String], function (s: string): Uint8Array {
+            return UTF8Encoding.#stringToUnit8Array(s);
+        })
+        .add([String, Number, Number], function (s: string, index: number, count: number): Uint8Array {
+            if (index < 0 || count < 0 || index + count > s.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return UTF8Encoding.#stringToUnit8Array(s.substring(index, index + count));
+        })
+        .compile();
+
+    /**
+     * [私有]计算解码字符数的重载实现。
+     */
+    private static readonly getCharCountOverload = overload()
+        .add([Uint8Array], function (bytes: Uint8Array): number {
+            return utf8CharCount(bytes, 0, bytes.byteLength);
+        })
+        .add([Uint8Array, Number, Number], function (bytes: Uint8Array, index: number, count: number): number {
+            if (index < 0 || count < 0 || index + count > bytes.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return utf8CharCount(bytes, index, index + count);
+        })
+        .compile();
+
+    /**
+     * [私有]获取 UTF-8 前导码的重载实现。
+     */
+    private static readonly getPreambleOverload = overload([], function (this: UTF8Encoding): Uint8Array {
+        return this.#emitUTF8Identifier ? new Uint8Array([0xEF, 0xBB, 0xBF]) : new Uint8Array(0);
+    }).compile();
+
+    /**
+     * [私有]解码字节数组的重载实现。
+     */
+    private static readonly getStringOverload = overload()
+        .add([Uint8Array], function (bytes: Uint8Array): string {
+            return UTF8Encoding.#uint8ArrayToString(bytes);
+        })
+        .add([Uint8Array, Number, Number], function (bytes: Uint8Array, index: number, count: number): string {
+            if (index < 0 || count < 0 || index + count > bytes.byteLength) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return UTF8Encoding.#uint8ArrayToString(bytes, index, count);
+        })
+        .compile();
+
     /**
      * [私有]UTF-8 编码的代码页标识符。
      */
@@ -142,20 +437,8 @@ export default class UTF8Encoding extends Encoding {
 
     public constructor(...params: any) {
         super();
-        this[CONSTRUCTOR_SYMBOL].apply(this, params);
+        UTF8Encoding.constructorOverload.apply(this, params);
     }
-
-    [CONSTRUCTOR_SYMBOL](...params: any): void {
-        UTF8Encoding.prototype[CONSTRUCTOR_SYMBOL] = overload()
-            .add([], function (this: UTF8Encoding) {
-                this.#emitUTF8Identifier = false;
-            })
-            .add([Boolean], function (this: UTF8Encoding, encoderShouldEmitUTF8Identifier: boolean) {
-                this.#emitUTF8Identifier = encoderShouldEmitUTF8Identifier;
-            });
-
-        return this[CONSTRUCTOR_SYMBOL].apply(this, params);
-    };
 
     /**
      * 将字符串转换为 Uint8Array。
@@ -163,90 +446,21 @@ export default class UTF8Encoding extends Encoding {
      * @returns 包含字符串编码结果的 Uint8Array。
      */
     static #stringToUnit8Array(str: string): Uint8Array {
-        const utf8 = [];
-        for (let i = 0; i < str.length; i++) {
-            let charCode = str.charCodeAt(i);
-
-            // Check for surrogate pair
-            if (charCode >= 0xD800 && charCode <= 0xDBFF) {
-                const high = charCode;
-                if (i + 1 < str.length) {
-                    const low = str.charCodeAt(i + 1);
-                    if (low >= 0xDC00 && low <= 0xDFFF) {
-                        charCode = (high - 0xD800) * 0x400 + (low - 0xDC00) + 0x10000;
-                        i++; // Skip low surrogate
-                    }
-                }
-            }
-
-            if (charCode < 0x80) {
-                utf8.push(charCode);
-            } else if (charCode < 0x800) {
-                utf8.push(0xc0 | (charCode >> 6),
-                    0x80 | (charCode & 0x3f));
-            } else if (charCode < 0x10000) {
-                utf8.push(0xe0 | (charCode >> 12),
-                    0x80 | ((charCode >> 6) & 0x3f),
-                    0x80 | (charCode & 0x3f));
-            } else {
-                utf8.push(0xf0 | (charCode >> 18),
-                    0x80 | ((charCode >> 12) & 0x3f),
-                    0x80 | ((charCode >> 6) & 0x3f),
-                    0x80 | (charCode & 0x3f));
-            }
-        }
-        return new Uint8Array(utf8);
+        return nativeTextEncoder !== null ? nativeTextEncoder.encode(str) : encodeUTF8(str);
     }
 
     /**
      * 将 Uint8Array 转换为字符串。
      * @param arr 要转换的 Uint8Array。
+     * @param start 要解码的起始字节位置。
+     * @param count 要解码的字节数。
      * @returns 包含字符串解码结果的字符串。
      */
-    static #uint8ArrayToString(arr: Uint8Array): string {
-        let out: string, i: number, len: number, c: number;
-        let char2: number, char3: number, char4: number;
-
-        out = "";
-        len = arr.length;
-        i = 0;
-        while (i < len) {
-            c = arr[i++];
-            switch (c >> 4) {
-                case 0: case 1: case 2: case 3: case 4: case 5: case 6: case 7:
-                    // 0xxxxxxx
-                    out += String.fromCharCode(c);
-                    break;
-                case 12: case 13:
-                    // 110x xxxx 10xx xxxx
-                    char2 = arr[i++];
-                    out += String.fromCharCode(((c & 0x1F) << 6) | (char2 & 0x3F));
-                    break;
-                case 14:
-                    // 1110 xxxx 10xx xxxx 10xx xxxx
-                    char2 = arr[i++];
-                    char3 = arr[i++];
-                    out += String.fromCharCode(((c & 0x0F) << 12) |
-                        ((char2 & 0x3F) << 6) |
-                        ((char3 & 0x3F) << 0));
-                    break;
-                case 15:
-                    // 1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx
-                    if ((c & 0x08) === 0) { // Ensure it's 11110xxx
-                        char2 = arr[i++];
-                        char3 = arr[i++];
-                        char4 = arr[i++];
-                        const codePoint = ((c & 0x07) << 18) |
-                            ((char2 & 0x3F) << 12) |
-                            ((char3 & 0x3F) << 6) |
-                            (char4 & 0x3F);
-                        out += String.fromCodePoint(codePoint);
-                    }
-                    break;
-            }
+    static #uint8ArrayToString(arr: Uint8Array, start = 0, count = arr.byteLength): string {
+        if (nativeTextDecoder !== null) {
+            return nativeTextDecoder.decode(arr.subarray(start, start + count));
         }
-
-        return out;
+        return decodeUTF8(arr, start, start + count);
     }
 
     /**
@@ -257,11 +471,7 @@ export default class UTF8Encoding extends Encoding {
     public override getByteCount(s: string): number;
 
     public getByteCount(...params: any): any {
-        UTF8Encoding.prototype.getByteCount = overload([String], function (this: UTF8Encoding, s: string): number {
-            return this.getBytes(s).byteLength;
-        });
-
-        return UTF8Encoding.prototype.getByteCount.apply(this, params);
+        return UTF8Encoding.getByteCountOverload.apply(this, params);
     }
 
     /**
@@ -282,19 +492,7 @@ export default class UTF8Encoding extends Encoding {
     public override getBytes(s: string, index: number, count: number): Uint8Array;
 
     public getBytes(...params: any): any {
-        UTF8Encoding.prototype.getBytes = overload()
-            .add([String], function (s: string): Uint8Array {
-                return UTF8Encoding.#stringToUnit8Array(s);
-            })
-            .add([String, Number, Number], function (s: string, index: number, count: number): Uint8Array {
-                if (index < 0 || count < 0 || index + count > s.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return UTF8Encoding.#stringToUnit8Array(s.substring(index, index + count));
-            });
-
-        return UTF8Encoding.prototype.getBytes.apply(this, params);
+        return UTF8Encoding.getBytesOverload.apply(this, params);
     }
 
     /**
@@ -315,19 +513,7 @@ export default class UTF8Encoding extends Encoding {
     public override getCharCount(bytes: Uint8Array, index: number, count: number): number;
 
     public getCharCount(...params: any): any {
-        UTF8Encoding.prototype.getCharCount = overload()
-            .add([Uint8Array], function (this: UTF8Encoding, bytes: Uint8Array): number {
-                return this.getString(bytes).length;
-            })
-            .add([Uint8Array, Number, Number], function (this: UTF8Encoding, bytes: Uint8Array, index: number, count: number): number {
-                if (index < 0 || count < 0 || index + count > bytes.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return this.getString(bytes, index, count).length;
-            });
-
-        return UTF8Encoding.prototype.getCharCount.apply(this, params);
+        return UTF8Encoding.getCharCountOverload.apply(this, params);
     }
 
     /**
@@ -337,11 +523,7 @@ export default class UTF8Encoding extends Encoding {
     public override getPreamble(): Uint8Array;
 
     public getPreamble(...params: any): any {
-        UTF8Encoding.prototype.getPreamble = overload([], function (this: UTF8Encoding): Uint8Array {
-            return this.#emitUTF8Identifier ? new Uint8Array([0xEF, 0xBB, 0xBF]) : new Uint8Array(0);
-        });
-
-        return UTF8Encoding.prototype.getPreamble.apply(this, params);
+        return UTF8Encoding.getPreambleOverload.apply(this, params);
     }
 
     /**
@@ -362,19 +544,7 @@ export default class UTF8Encoding extends Encoding {
     public override getString(bytes: Uint8Array, index: number, count: number): string;
 
     public getString(...params: any): any {
-        UTF8Encoding.prototype.getString = overload()
-            .add([Uint8Array], function (this: UTF8Encoding, bytes: Uint8Array): string {
-                return UTF8Encoding.#uint8ArrayToString(bytes);
-            })
-            .add([Uint8Array, Number, Number], function (this: UTF8Encoding, bytes: Uint8Array, index: number, count: number): string {
-                if (index < 0 || count < 0 || index + count > bytes.byteLength) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return UTF8Encoding.#uint8ArrayToString(new Uint8Array(bytes.buffer, index, count));
-            });
-
-        return UTF8Encoding.prototype.getString.apply(this, params);
+        return UTF8Encoding.getStringOverload.apply(this, params);
     }
 
     static {

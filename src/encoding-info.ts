@@ -1,12 +1,28 @@
 import overload from "@jyostudio/overload";
-import Encoding from "./encoding";
-
-const CONSTRUCTOR_SYMBOL = Symbol("constructor");
+import type Encoding from "./encoding";
 
 /**
  * 提供有关编码的基本信息。
  */
 export default class EncodingInfo {
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload = overload([Number, String, String, Array, Object], function (this: EncodingInfo, codePage: number, displayName: string, name: string, names: string[], encoding: any): void {
+        this.#codePage = codePage;
+        this.#displayName = displayName;
+        this.#name = name;
+        this.#names = names;
+        this.#encoding = encoding;
+    }).compile();
+
+    /**
+     * [私有]获取编码对象的重载实现。
+     */
+    private static readonly getEncodingOverload = overload([], function (this: EncodingInfo): Encoding {
+        return this.#encoding!;
+    }).compile();
+
     /**
      * [私有]编码的代码页标识符。
      */
@@ -74,19 +90,7 @@ export default class EncodingInfo {
      */
     public constructor(codePage: number, displayName: string, name: string, names: string[], encoding: Encoding);
     public constructor(...params: any) {
-        this[CONSTRUCTOR_SYMBOL].apply(this, params);
-    }
-
-    [CONSTRUCTOR_SYMBOL](...params: any): void {
-        EncodingInfo.prototype[CONSTRUCTOR_SYMBOL] = overload([Number, String, String, Array, Object], function (this: EncodingInfo, codePage: number, displayName: string, name: string, names: string[], encoding: any): void {
-            this.#codePage = codePage;
-            this.#displayName = displayName;
-            this.#name = name;
-            this.#names = names;
-            this.#encoding = encoding;
-        });
-
-        this[CONSTRUCTOR_SYMBOL].apply(this, params);
+        EncodingInfo.constructorOverload.apply(this, params);
     }
 
     /**
@@ -95,10 +99,6 @@ export default class EncodingInfo {
      */
     public getEncoding(): Encoding;
     public getEncoding(...params: any): any {
-        EncodingInfo.prototype.getEncoding = overload([], function (this: EncodingInfo): Encoding {
-            return this.#encoding!;
-        });
-
-        return EncodingInfo.prototype.getEncoding.apply(this, params);
+        return EncodingInfo.getEncodingOverload.apply(this, params);
     }
 }

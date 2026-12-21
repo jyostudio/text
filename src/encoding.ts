@@ -3,20 +3,83 @@ import List, { ReadOnlyList } from "@jyostudio/list";
 import EncodingInfo from "./encoding-info";
 
 /**
+ * 存储已注册的编码信息的列表。
+ */
+const ENCODINGS = new List<EncodingInfo>(Object as any);
+
+/**
+ * [私有]Encoding 抽象构造函数的参数校验。
+ */
+const emptyConstructorOverload = overload([], function (): void { }).compile();
+
+/**
+ * [私有]注册编码的重载实现。
+ */
+const registerEncodingOverload = overload([EncodingInfo], function (encodingInfo: EncodingInfo): void {
+    ENCODINGS.add(encodingInfo);
+}).compile();
+
+/**
+ * [私有]按代码页或名称查找编码的重载实现。
+ */
+const getEncodingOverload = overload()
+    .add([Number], function (codePage: number): Encoding {
+        if (codePage < 0 || codePage > 65535) {
+            throw new RangeError("codePage 超出范围。");
+        }
+
+        for (let i = 0; i < ENCODINGS.length; i++) {
+            const encodingInfo = ENCODINGS[i];
+            if (encodingInfo !== null && encodingInfo.codePage === codePage) {
+                return encodingInfo.getEncoding();
+            }
+        }
+
+        throw new Error("未找到编码。");
+    })
+    .add([String], function (name: string): Encoding {
+        const _name = name.toLowerCase();
+        for (let i = 0; i < ENCODINGS.length; i++) {
+            const encodingInfo = ENCODINGS[i];
+            if (encodingInfo === null) {
+                continue;
+            }
+
+            for (let n = 0; n < encodingInfo.names.length; n++) {
+                if (encodingInfo.names[n] === _name) {
+                    return encodingInfo.getEncoding();
+                }
+            }
+        }
+
+        throw new Error("未找到编码。");
+    })
+    .compile();
+
+/**
+ * [私有]获取全部已注册编码的重载实现。
+ */
+const getEncodingsOverload = overload([], function (): ReadOnlyList<EncodingInfo> {
+    return ENCODINGS.asReadOnly();
+}).compile();
+
+/**
+ * [私有]获取默认前导码的重载实现。
+ */
+const getPreambleOverload = overload([], function (): Uint8Array {
+    return new Uint8Array(0);
+}).compile();
+
+/**
  * 表示字符编码。
  */
 export default abstract class Encoding {
-    /**
-     * 存储已注册的编码信息的列表。
-     */
-    static #ENCODINGS = new List<EncodingInfo>(Object as any);
-
     /**
      * 获取 ASCII 格式的编码。
      * @returns ASCII 格式的编码。
      */
     public static get ascii(): Encoding {
-        return this.getEncoding("us-ascii");
+        return getEncodingOverload("us-ascii");
     }
 
     /**
@@ -24,7 +87,7 @@ export default abstract class Encoding {
      * @returns UTF-8 格式的编码。
      */
     public static get utf8(): Encoding {
-        return this.getEncoding("utf-8");
+        return getEncodingOverload("utf-8");
     }
 
     /**
@@ -32,7 +95,7 @@ export default abstract class Encoding {
      * @returns UTF-32 格式的编码。
      */
     public static get utf32(): Encoding {
-        return this.getEncoding("utf-32");
+        return getEncodingOverload("utf-32");
     }
 
     /**
@@ -40,7 +103,7 @@ export default abstract class Encoding {
      * @returns 使用 Little-Endian 字节顺序的 UTF-16 格式的编码。
      */
     public static get unicode(): Encoding {
-        return this.getEncoding("utf-16-le");
+        return getEncodingOverload("utf-16-le");
     }
 
     /**
@@ -48,7 +111,7 @@ export default abstract class Encoding {
      * @returns 使用 Big-Endian 字节顺序的 UTF-16 格式的编码。
      */
     public static get bigEndianUnicode(): Encoding {
-        return this.getEncoding("utf-16-be");
+        return getEncodingOverload("utf-16-be");
     }
 
     /**
@@ -155,7 +218,7 @@ export default abstract class Encoding {
         if (new.target === Encoding) {
             throw new EvalError("无法创建抽象类“Encoding”的实例。");
         }
-        overload([], () => { }).apply(this, params);
+        emptyConstructorOverload.apply(this, params);
     }
 
     /**
@@ -164,11 +227,7 @@ export default abstract class Encoding {
      */
     public static registerEncoding(encodingInfo: EncodingInfo): void;
     public static registerEncoding(...params: any): any {
-        Encoding.registerEncoding = overload([EncodingInfo], function (this: typeof Encoding, encodingInfo: EncodingInfo): void {
-            this.#ENCODINGS.add(encodingInfo);
-        });
-
-        return Encoding.registerEncoding.apply(this, params);
+        return registerEncodingOverload.apply(this, params);
     }
 
     /**
@@ -190,15 +249,7 @@ export default abstract class Encoding {
      */
     public static convert(srcEncoding: Encoding, dstEncoding: Encoding, bytes: Uint8Array, index: number, count: number): Uint8Array;
     public static convert(...params: any): any {
-        Encoding.convert = overload()
-            .add([Encoding, Encoding, Uint8Array], function (this: typeof Encoding, srcEncoding: Encoding, dstEncoding: Encoding, bytes: Uint8Array): Uint8Array {
-                return Encoding.convert(srcEncoding, dstEncoding, bytes, 0, bytes.byteLength);
-            })
-            .add([Encoding, Encoding, Uint8Array, Number, Number], function (this: typeof Encoding, srcEncoding: Encoding, dstEncoding: Encoding, bytes: Uint8Array, index: number, count: number): Uint8Array {
-                return dstEncoding.getBytes(srcEncoding.getString(bytes, index, count));
-            });
-
-        return Encoding.convert.apply(this, params);
+        return convertOverload.apply(this, params);
     }
 
     /**
@@ -217,34 +268,7 @@ export default abstract class Encoding {
      */
     public static getEncoding(name: string): Encoding;
     public static getEncoding(...params: any): any {
-        Encoding.getEncoding = overload()
-            .add([Number], function (this: typeof Encoding, codePage: number): Encoding {
-                if (codePage < 0 || codePage > 65535) {
-                    throw new RangeError("codePage 超出范围。");
-                }
-
-                for (let i = 0; i < this.#ENCODINGS.length; i++) {
-                    if (this.#ENCODINGS[i].codePage === codePage) {
-                        return this.#ENCODINGS[i].getEncoding();
-                    }
-                }
-
-                throw new Error("未找到编码。");
-            })
-            .add([String], function (this: typeof Encoding, name: string): Encoding {
-                for (let i = 0; i < this.#ENCODINGS.length; i++) {
-                    const _name = name.toLowerCase();
-                    for (let n = 0; n < this.#ENCODINGS[i].names.length; n++) {
-                        if (this.#ENCODINGS[i].names[n] === _name) {
-                            return this.#ENCODINGS[i].getEncoding();
-                        }
-                    }
-                }
-
-                throw new Error("未找到编码。");
-            });
-
-        return Encoding.getEncoding.apply(this, params);
+        return getEncodingOverload.apply(this, params);
     }
 
     /**
@@ -253,11 +277,7 @@ export default abstract class Encoding {
      */
     public static getEncodings(): ReadOnlyList<EncodingInfo>;
     public static getEncodings(...params: any): any {
-        Encoding.getEncodings = overload([], function (this: typeof Encoding): ReadOnlyList<EncodingInfo> {
-            return Encoding.#ENCODINGS.asReadOnly();
-        });
-
-        return Encoding.getEncodings.apply(this, params);
+        return getEncodingsOverload.apply(this, params);
     }
 
     /**
@@ -307,11 +327,7 @@ export default abstract class Encoding {
      */
     public getPreamble(): Uint8Array;
     public getPreamble(...params: any): any {
-        Encoding.prototype.getPreamble = overload([], function (this: Encoding): Uint8Array {
-            return new Uint8Array(0);
-        });
-
-        return Encoding.prototype.getPreamble.apply(this, params);
+        return getPreambleOverload.apply(this, params);
     }
 
     /**
@@ -331,3 +347,15 @@ export default abstract class Encoding {
      */
     public abstract getString(bytes: Uint8Array, index: number, count: number): string;
 }
+
+/**
+ * [私有]编码转换的重载实现。
+ */
+const convertOverload = overload()
+    .add([Encoding, Encoding, Uint8Array], function (srcEncoding: Encoding, dstEncoding: Encoding, bytes: Uint8Array): Uint8Array {
+        return dstEncoding.getBytes(srcEncoding.getString(bytes, 0, bytes.byteLength));
+    })
+    .add([Encoding, Encoding, Uint8Array, Number, Number], function (srcEncoding: Encoding, dstEncoding: Encoding, bytes: Uint8Array, index: number, count: number): Uint8Array {
+        return dstEncoding.getBytes(srcEncoding.getString(bytes, index, count));
+    })
+    .compile();

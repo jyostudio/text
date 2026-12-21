@@ -2,12 +2,107 @@ import overload from "@jyostudio/overload";
 import Encoding from "./encoding";
 import EncodingInfo from "./encoding-info";
 
-const CONSTRUCTOR_SYMBOL = Symbol("constructor");
+const nativeDecoderLE = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-16le", { ignoreBOM: true }) : null;
+const nativeDecoderBE = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-16be", { ignoreBOM: true }) : null;
+
+/**
+ * 将 UTF-16 码元数组转换为字符串。
+ * @param units 待转换的 UTF-16 码元。
+ * @returns 转换后的字符串。
+ */
+function codeUnitsToString(units: number[]): string {
+    let result = "";
+    for (let i = 0; i < units.length; i += 4096) {
+        result += String.fromCharCode.apply(null, units.slice(i, i + 4096));
+    }
+    return result;
+}
 
 /**
  * 表示 Unicode 字符的 UTF-16 字符编码。
  */
 export default class UnicodeEncoding extends Encoding {
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload = overload()
+        .add([], function (this: UnicodeEncoding): UnicodeEncoding {
+            return UnicodeEncoding.constructorOverload.call(this, false, true);
+        })
+        .add([Boolean, Boolean], function (this: UnicodeEncoding, bigEndian: boolean, byteOrderMark: boolean): UnicodeEncoding {
+            this.#bigEndian = bigEndian;
+            this.#byteOrderMark = byteOrderMark;
+            return this;
+        })
+        .compile();
+
+    /**
+     * [私有]计算编码字节数的重载实现。
+     */
+    private static readonly getByteCountOverload = overload([String], function (s: string): number {
+        return s.length * UnicodeEncoding.charSize;
+    }).compile();
+
+    /**
+     * [私有]编码字符串的重载实现。
+     */
+    private static readonly getBytesOverload = overload()
+        .add([String], function (this: UnicodeEncoding, s: string): Uint8Array {
+            return UnicodeEncoding.#stringToUint16Array(s, this.#bigEndian);
+        })
+        .add([String, Number, Number], function (this: UnicodeEncoding, s: string, index: number, count: number): Uint8Array {
+            if (index < 0 || count < 0 || index + count > s.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return UnicodeEncoding.#stringToUint16Array(s.substring(index, index + count), this.#bigEndian);
+        })
+        .compile();
+
+    /**
+     * [私有]计算解码字符数的重载实现。
+     */
+    private static readonly getCharCountOverload = overload()
+        .add([Uint8Array], function (bytes: Uint8Array): number {
+            return Math.ceil(bytes.byteLength / UnicodeEncoding.charSize);
+        })
+        .add([Uint8Array, Number, Number], function (bytes: Uint8Array, index: number, count: number): number {
+            if (index < 0 || count < 0 || index + count > bytes.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return Math.ceil(count / UnicodeEncoding.charSize);
+        })
+        .compile();
+
+    /**
+     * [私有]获取 UTF-16 前导码的重载实现。
+     */
+    private static readonly getPreambleOverload = overload([], function (this: UnicodeEncoding): Uint8Array {
+        if (this.#byteOrderMark) {
+            return this.#bigEndian
+                ? new Uint8Array([0xFE, 0xFF])
+                : new Uint8Array([0xFF, 0xFE]);
+        }
+        return new Uint8Array(0);
+    }).compile();
+
+    /**
+     * [私有]解码字节数组的重载实现。
+     */
+    private static readonly getStringOverload = overload()
+        .add([Uint8Array], function (this: UnicodeEncoding, bytes: Uint8Array): string {
+            return UnicodeEncoding.#uint16ArrayToString(bytes, this.#bigEndian);
+        })
+        .add([Uint8Array, Number, Number], function (this: UnicodeEncoding, bytes: Uint8Array, index: number, count: number): string {
+            if (index < 0 || count < 0 || index + count > bytes.byteLength) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return UnicodeEncoding.#uint16ArrayToString(bytes, this.#bigEndian, index, count);
+        })
+        .compile();
+
     /**
      * [私有]Unicode UTF-16 编码的名称。
      */
@@ -151,20 +246,7 @@ export default class UnicodeEncoding extends Encoding {
 
     public constructor(...params: any) {
         super();
-        return UnicodeEncoding[CONSTRUCTOR_SYMBOL].apply(this, params);
-    }
-
-    private static [CONSTRUCTOR_SYMBOL](...params: any): UnicodeEncoding {
-        UnicodeEncoding[CONSTRUCTOR_SYMBOL] = overload()
-            .add([], function (this: UnicodeEncoding) {
-                return UnicodeEncoding[CONSTRUCTOR_SYMBOL].call(this, false, true);
-            })
-            .add([Boolean, Boolean], function (this: UnicodeEncoding, bigEndian: boolean, byteOrderMark: boolean) {
-                this.#bigEndian = bigEndian;
-                this.#byteOrderMark = byteOrderMark;
-            });
-
-        return UnicodeEncoding[CONSTRUCTOR_SYMBOL].apply(this, params);
+        return UnicodeEncoding.constructorOverload.apply(this, params);
     }
 
     /**
@@ -175,9 +257,31 @@ export default class UnicodeEncoding extends Encoding {
      */
     static #stringToUint16Array(str: string, isBig: boolean): Uint8Array {
         const buffer = new Uint8Array(str.length * UnicodeEncoding.charSize);
-        const view = new DataView(buffer.buffer);
+        let pos = 0;
+        const write = (code: number): void => {
+            if (isBig) {
+                buffer[pos++] = code >> 8;
+                buffer[pos++] = code & 0xFF;
+            } else {
+                buffer[pos++] = code & 0xFF;
+                buffer[pos++] = code >> 8;
+            }
+        };
         for (let i = 0; i < str.length; i++) {
-            view.setUint16(i * UnicodeEncoding.charSize, str.charCodeAt(i), !isBig);
+            let code = str.charCodeAt(i);
+            if (code >= 0xD800 && code <= 0xDBFF) {
+                const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+                if (next >= 0xDC00 && next <= 0xDFFF) {
+                    write(code);
+                    write(next);
+                    i++;
+                    continue;
+                }
+                code = 0xFFFD;
+            } else if (code >= 0xDC00 && code <= 0xDFFF) {
+                code = 0xFFFD;
+            }
+            write(code);
         }
         return buffer;
     }
@@ -186,15 +290,49 @@ export default class UnicodeEncoding extends Encoding {
      * 将 UTF-16 格式的 Uint8Array 转换为字符串。
      * @param arr 要转换的 Uint8Array。
      * @param isBig 是否使用大端字节序。
+     * @param start 要解码的起始字节位置。
+     * @param count 要解码的字节数。
      * @returns 包含字符串解码结果的字符串。
      */
-    static #uint16ArrayToString(arr: Uint8Array, isBig: boolean): string {
-        const view = new DataView(arr.buffer);
-        let result = '';
-        for (let i = 0; i < arr.byteLength / UnicodeEncoding.charSize; i++) {
-            result += String.fromCharCode(view.getUint16(i * UnicodeEncoding.charSize, !isBig));
+    static #uint16ArrayToString(arr: Uint8Array, isBig: boolean, start = 0, count = arr.byteLength): string {
+        const decoder = isBig ? nativeDecoderBE : nativeDecoderLE;
+        if (decoder !== null) {
+            return decoder.decode(arr.subarray(start, start + count));
         }
-        return result;
+
+        const end = start + count;
+        const units: number[] = [];
+        let i = start;
+        let pendingHigh = -1;
+        while (i + 1 < end) {
+            const unit = isBig
+                ? (arr[i] << 8) | arr[i + 1]
+                : arr[i] | (arr[i + 1] << 8);
+            i += 2;
+            if (pendingHigh !== -1) {
+                if (unit >= 0xDC00 && unit <= 0xDFFF) {
+                    units.push(pendingHigh, unit);
+                    pendingHigh = -1;
+                    continue;
+                }
+                units.push(0xFFFD);
+                pendingHigh = -1;
+            }
+            if (unit >= 0xD800 && unit <= 0xDBFF) {
+                pendingHigh = unit;
+            } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+                units.push(0xFFFD);
+            } else {
+                units.push(unit);
+            }
+        }
+        if (pendingHigh !== -1) {
+            units.push(0xFFFD);
+        }
+        if (i < end) {
+            units.push(0xFFFD);
+        }
+        return codeUnitsToString(units);
     }
 
     /**
@@ -205,11 +343,7 @@ export default class UnicodeEncoding extends Encoding {
     public override getByteCount(s: string): number;
 
     public getByteCount(...params: any): any {
-        UnicodeEncoding.prototype.getByteCount = overload([String], function (this: UnicodeEncoding, s: string): number {
-            return this.getBytes(s).byteLength;
-        });
-
-        return UnicodeEncoding.prototype.getByteCount.apply(this, params);
+        return UnicodeEncoding.getByteCountOverload.apply(this, params);
     }
 
     /**
@@ -230,19 +364,7 @@ export default class UnicodeEncoding extends Encoding {
     public override getBytes(s: string, index: number, count: number): Uint8Array;
 
     public getBytes(...params: any): any {
-        UnicodeEncoding.prototype.getBytes = overload()
-            .add([String], function (this: UnicodeEncoding, s: string): Uint8Array {
-                return UnicodeEncoding.#stringToUint16Array(s, this.#bigEndian);
-            })
-            .add([String, Number, Number], function (this: UnicodeEncoding, s: string, index: number, count: number): Uint8Array {
-                if (index < 0 || count < 0 || index + count > s.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return UnicodeEncoding.#stringToUint16Array(s.substring(index, index + count), this.#bigEndian);
-            });
-
-        return UnicodeEncoding.prototype.getBytes.apply(this, params);
+        return UnicodeEncoding.getBytesOverload.apply(this, params);
     }
 
     /**
@@ -263,19 +385,7 @@ export default class UnicodeEncoding extends Encoding {
     public override getCharCount(bytes: Uint8Array, index: number, count: number): number;
 
     public getCharCount(...params: any): any {
-        UnicodeEncoding.prototype.getCharCount = overload()
-            .add([Uint8Array], function (this: UnicodeEncoding, bytes: Uint8Array): number {
-                return this.getString(bytes).length;
-            })
-            .add([Uint8Array, Number, Number], function (this: UnicodeEncoding, bytes: Uint8Array, index: number, count: number): number {
-                if (index < 0 || count < 0 || index + count > bytes.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return this.getString(bytes, index, count).length;
-            });
-
-        return UnicodeEncoding.prototype.getCharCount.apply(this, params);
+        return UnicodeEncoding.getCharCountOverload.apply(this, params);
     }
 
     /**
@@ -285,16 +395,7 @@ export default class UnicodeEncoding extends Encoding {
     public override getPreamble(): Uint8Array;
 
     public getPreamble(...params: any): any {
-        UnicodeEncoding.prototype.getPreamble = overload([], function (this: UnicodeEncoding): Uint8Array {
-            if (this.#byteOrderMark) {
-                return this.#bigEndian 
-                    ? new Uint8Array([0xFE, 0xFF]) 
-                    : new Uint8Array([0xFF, 0xFE]);
-            }
-            return new Uint8Array(0);
-        });
-
-        return UnicodeEncoding.prototype.getPreamble.apply(this, params);
+        return UnicodeEncoding.getPreambleOverload.apply(this, params);
     }
 
     /**
@@ -315,19 +416,7 @@ export default class UnicodeEncoding extends Encoding {
     public override getString(bytes: Uint8Array, index: number, count: number): string;
 
     public getString(...params: any): any {
-        UnicodeEncoding.prototype.getString = overload()
-            .add([Uint8Array], function (this: UnicodeEncoding, bytes: Uint8Array): string {
-                return UnicodeEncoding.#uint16ArrayToString(bytes, this.#bigEndian);
-            })
-            .add([Uint8Array, Number, Number], function (this: UnicodeEncoding, bytes: Uint8Array, index: number, count: number): string {
-                if (index < 0 || count < 0 || index + count > bytes.byteLength) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return UnicodeEncoding.#uint16ArrayToString(new Uint8Array(bytes.buffer, index, count), this.#bigEndian);
-            });
-
-        return UnicodeEncoding.prototype.getString.apply(this, params);
+        return UnicodeEncoding.getStringOverload.apply(this, params);
     }
 
     static {

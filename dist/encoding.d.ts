@@ -4,7 +4,6 @@ import EncodingInfo from "./encoding-info";
  * 表示字符编码。
  */
 export default abstract class Encoding {
-    #private;
     /**
      * 获取 ASCII 格式的编码。
      * @returns ASCII 格式的编码。

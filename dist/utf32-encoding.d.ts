@@ -1,10 +1,33 @@
 import Encoding from "./encoding";
-declare const CONSTRUCTOR_SYMBOL: unique symbol;
 /**
  * 表示 Unicode 字符的 UTF-32 字符编码。
  */
 export default class UTF32Encoding extends Encoding {
     #private;
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload;
+    /**
+     * [私有]计算编码字节数的重载实现。
+     */
+    private static readonly getByteCountOverload;
+    /**
+     * [私有]编码字符串的重载实现。
+     */
+    private static readonly getBytesOverload;
+    /**
+     * [私有]计算解码字符数的重载实现。
+     */
+    private static readonly getCharCountOverload;
+    /**
+     * [私有]获取 UTF-32 前导码的重载实现。
+     */
+    private static readonly getPreambleOverload;
+    /**
+     * [私有]解码字节数组的重载实现。
+     */
+    private static readonly getStringOverload;
     /**
      * 获取 UTF-32 编码的代码页标识符。
      * @returns UTF-32 编码的代码页标识符。根据字节序返回相应的代码页标识符。
@@ -75,7 +98,6 @@ export default class UTF32Encoding extends Encoding {
      * @param byteOrderMark 指示是否提供一个 Unicode 字节顺序标记 (BOM)。
      */
     constructor(bigEndian: boolean, byteOrderMark: boolean);
-    [CONSTRUCTOR_SYMBOL](...params: any): void;
     /**
      * 计算对指定 String 中的字符进行编码时所产生的字节数。
      * @param s 包含要编码的字符集的字符串。
@@ -133,5 +155,4 @@ export default class UTF32Encoding extends Encoding {
      */
     getString(bytes: Uint8Array, index: number, count: number): string;
 }
-export {};
 //# sourceMappingURL=utf32-encoding.d.ts.map

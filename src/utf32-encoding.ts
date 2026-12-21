@@ -2,12 +2,111 @@ import overload from "@jyostudio/overload";
 import Encoding from "./encoding";
 import EncodingInfo from "./encoding-info";
 
-const CONSTRUCTOR_SYMBOL = Symbol("constructor");
+/**
+ * 计算字符串按 UTF-32 编码后的标量值数量。
+ * @param str 待计算的字符串。
+ * @returns 标量值数量。
+ */
+function codePointCount(str: string): number {
+    let count = 0;
+    for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        if (code >= 0xD800 && code <= 0xDBFF) {
+            const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+            if (next >= 0xDC00 && next <= 0xDFFF) {
+                i++;
+            }
+        }
+        count++;
+    }
+    return count;
+}
 
 /**
  * 表示 Unicode 字符的 UTF-32 字符编码。
  */
 export default class UTF32Encoding extends Encoding {
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload = overload()
+        .add([], function (this: UTF32Encoding): UTF32Encoding {
+            return UTF32Encoding.constructorOverload.call(this, false, true);
+        })
+        .add([Boolean, Boolean], function (this: UTF32Encoding, bigEndian: boolean, byteOrderMark: boolean): UTF32Encoding {
+            this.#bigEndian = bigEndian;
+            this.#byteOrderMark = byteOrderMark;
+            return this;
+        })
+        .compile();
+
+    /**
+     * [私有]计算编码字节数的重载实现。
+     */
+    private static readonly getByteCountOverload = overload([String], function (s: string): number {
+        return codePointCount(s) * 4;
+    }).compile();
+
+    /**
+     * [私有]编码字符串的重载实现。
+     */
+    private static readonly getBytesOverload = overload()
+        .add([String], function (this: UTF32Encoding, s: string): Uint8Array {
+            return UTF32Encoding.#stringToUint32Array(s, this.#bigEndian);
+        })
+        .add([String, Number, Number], function (this: UTF32Encoding, s: string, index: number, count: number): Uint8Array {
+            if (index < 0 || count < 0 || index + count > s.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return UTF32Encoding.#stringToUint32Array(s.substring(index, index + count), this.#bigEndian);
+        })
+        .compile();
+
+    /**
+     * [私有]计算解码字符数的重载实现。
+     */
+    private static readonly getCharCountOverload = overload()
+        .add([Uint8Array], function (this: UTF32Encoding, bytes: Uint8Array): number {
+            return UTF32Encoding.#charCount(bytes, this.#bigEndian, 0, bytes.byteLength);
+        })
+        .add([Uint8Array, Number, Number], function (this: UTF32Encoding, bytes: Uint8Array, index: number, count: number): number {
+            if (index < 0 || count < 0 || index + count > bytes.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return UTF32Encoding.#charCount(bytes, this.#bigEndian, index, count);
+        })
+        .compile();
+
+    /**
+     * [私有]获取 UTF-32 前导码的重载实现。
+     */
+    private static readonly getPreambleOverload = overload([], function (this: UTF32Encoding): Uint8Array {
+        if (this.#byteOrderMark) {
+            return this.#bigEndian
+                ? new Uint8Array([0x00, 0x00, 0xFE, 0xFF])
+                : new Uint8Array([0xFF, 0xFE, 0x00, 0x00]);
+        }
+        return new Uint8Array(0);
+    }).compile();
+
+    /**
+     * [私有]解码字节数组的重载实现。
+     */
+    private static readonly getStringOverload = overload()
+        .add([Uint8Array], function (this: UTF32Encoding, bytes: Uint8Array): string {
+            return UTF32Encoding.#uint32ArrayToString(bytes, this.#bigEndian);
+        })
+        .add([Uint8Array, Number, Number], function (this: UTF32Encoding, bytes: Uint8Array, index: number, count: number): string {
+            if (index < 0 || count < 0 || index + count > bytes.byteLength) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return UTF32Encoding.#uint32ArrayToString(bytes, this.#bigEndian, index, count);
+        })
+        .compile();
+
     /**
      * [私有]UTF-32 Little-Endian 编码的代码页标识符。
      */
@@ -153,21 +252,8 @@ export default class UTF32Encoding extends Encoding {
 
     public constructor(...params: any) {
         super();
-        this[CONSTRUCTOR_SYMBOL].apply(this, params);
+        UTF32Encoding.constructorOverload.apply(this, params);
     }
-
-    [CONSTRUCTOR_SYMBOL](...params: any): void {
-        UTF32Encoding.prototype[CONSTRUCTOR_SYMBOL] = overload()
-            .add([], function (this: UTF32Encoding) {
-                return UTF32Encoding.prototype[CONSTRUCTOR_SYMBOL].call(this, false, true);
-            })
-            .add([Boolean, Boolean], function (this: UTF32Encoding, bigEndian: boolean, byteOrderMark: boolean) {
-                this.#bigEndian = bigEndian;
-                this.#byteOrderMark = byteOrderMark;
-            });
-
-        this[CONSTRUCTOR_SYMBOL].apply(this, params);
-    };
 
     /**
      * 将字符串转换为 UTF-32 格式的 Uint8Array。
@@ -176,26 +262,32 @@ export default class UTF32Encoding extends Encoding {
      * @returns 包含字符串编码结果的 Uint8Array。
      */
     static #stringToUint32Array(str: string, isBig: boolean): Uint8Array {
-        const codePoints: number[] = [];
+        const buffer = new Uint8Array(codePointCount(str) * 4);
+        let pos = 0;
         for (let i = 0; i < str.length; i++) {
             let code = str.charCodeAt(i);
             if (code >= 0xD800 && code <= 0xDBFF) {
-                const high = code;
-                if (i + 1 < str.length) {
-                    const low = str.charCodeAt(i + 1);
-                    if (low >= 0xDC00 && low <= 0xDFFF) {
-                        code = (high - 0xD800) * 0x400 + (low - 0xDC00) + 0x10000;
-                        i++;
-                    }
+                const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+                if (next >= 0xDC00 && next <= 0xDFFF) {
+                    code = 0x10000 + ((code - 0xD800) << 10) + (next - 0xDC00);
+                    i++;
+                } else {
+                    code = 0xFFFD;
                 }
+            } else if (code >= 0xDC00 && code <= 0xDFFF) {
+                code = 0xFFFD;
             }
-            codePoints.push(code);
-        }
-
-        const buffer = new Uint8Array(codePoints.length * 4);
-        const view = new DataView(buffer.buffer);
-        for (let i = 0; i < codePoints.length; i++) {
-            view.setUint32(i * 4, codePoints[i], !isBig);
+            if (isBig) {
+                buffer[pos++] = code >>> 24;
+                buffer[pos++] = (code >>> 16) & 0xFF;
+                buffer[pos++] = (code >>> 8) & 0xFF;
+                buffer[pos++] = code & 0xFF;
+            } else {
+                buffer[pos++] = code & 0xFF;
+                buffer[pos++] = (code >>> 8) & 0xFF;
+                buffer[pos++] = (code >>> 16) & 0xFF;
+                buffer[pos++] = (code >>> 24) & 0xFF;
+            }
         }
         return buffer;
     }
@@ -204,16 +296,68 @@ export default class UTF32Encoding extends Encoding {
      * 将 UTF-32 格式的 Uint8Array 转换为字符串。
      * @param arr 要转换的 Uint8Array。
      * @param isBig 是否使用大端字节序。
+     * @param start 要解码的起始字节位置。
+     * @param count 要解码的字节数。
      * @returns 包含字符串解码结果的字符串。
      */
-    static #uint32ArrayToString(arr: Uint8Array, isBig: boolean): string {
-        const view = new DataView(arr.buffer);
-        let result = '';
-        for (let i = 0; i < arr.byteLength / 4; i++) {
-            const code = view.getUint32(i * 4, !isBig);
-            result += String.fromCodePoint(code);
+    static #uint32ArrayToString(arr: Uint8Array, isBig: boolean, start = 0, count = arr.byteLength): string {
+        const end = start + count;
+        const out = new Uint16Array(Math.ceil(count / 4) * 2 + 1);
+        let pos = 0;
+        let i = start;
+        while (i + 4 <= end) {
+            const code = isBig
+                ? ((arr[i] << 24) | (arr[i + 1] << 16) | (arr[i + 2] << 8) | arr[i + 3]) >>> 0
+                : (arr[i] | (arr[i + 1] << 8) | (arr[i + 2] << 16) | (arr[i + 3] << 24)) >>> 0;
+            i += 4;
+            if (code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+                out[pos++] = 0xFFFD;
+            } else if (code > 0xFFFF) {
+                const value = code - 0x10000;
+                out[pos++] = 0xD800 + (value >> 10);
+                out[pos++] = 0xDC00 + (value & 0x3FF);
+            } else {
+                out[pos++] = code;
+            }
+        }
+        if (i < end) {
+            out[pos++] = 0xFFFD;
+        }
+
+        let result = "";
+        for (let j = 0; j < pos; j += 4096) {
+            result += String.fromCharCode.apply(null, out.subarray(j, Math.min(j + 4096, pos)) as any);
         }
         return result;
+    }
+
+    /**
+     * 计算 UTF-32 字节序列解码后的 UTF-16 码元数。
+     * @param arr 源字节数组。
+     * @param isBig 是否使用大端字节序。
+     * @param start 起始字节位置。
+     * @param count 字节数。
+     * @returns UTF-16 码元数。
+     */
+    static #charCount(arr: Uint8Array, isBig: boolean, start: number, count: number): number {
+        const end = start + count;
+        let chars = 0;
+        let i = start;
+        while (i + 4 <= end) {
+            const code = isBig
+                ? ((arr[i] << 24) | (arr[i + 1] << 16) | (arr[i + 2] << 8) | arr[i + 3]) >>> 0
+                : (arr[i] | (arr[i + 1] << 8) | (arr[i + 2] << 16) | (arr[i + 3] << 24)) >>> 0;
+            i += 4;
+            if (code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+                chars += 1;
+            } else {
+                chars += code > 0xFFFF ? 2 : 1;
+            }
+        }
+        if (i < end) {
+            chars += 1;
+        }
+        return chars;
     }
 
     /**
@@ -224,11 +368,7 @@ export default class UTF32Encoding extends Encoding {
     public override getByteCount(s: string): number;
 
     public getByteCount(...params: any): any {
-        UTF32Encoding.prototype.getByteCount = overload([String], function (this: UTF32Encoding, s: string): number {
-            return this.getBytes(s).byteLength;
-        });
-
-        return UTF32Encoding.prototype.getByteCount.apply(this, params);
+        return UTF32Encoding.getByteCountOverload.apply(this, params);
     }
 
     /**
@@ -249,19 +389,7 @@ export default class UTF32Encoding extends Encoding {
     public override getBytes(s: string, index: number, count: number): Uint8Array;
 
     public getBytes(...params: any): any {
-        UTF32Encoding.prototype.getBytes = overload()
-            .add([String], function (this: UTF32Encoding, s: string): Uint8Array {
-                return UTF32Encoding.#stringToUint32Array(s, this.#bigEndian);
-            })
-            .add([String, Number, Number], function (this: UTF32Encoding, s: string, index: number, count: number): Uint8Array {
-                if (index < 0 || count < 0 || index + count > s.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return UTF32Encoding.#stringToUint32Array(s.substring(index, index + count), this.#bigEndian);
-            });
-
-        return UTF32Encoding.prototype.getBytes.apply(this, params);
+        return UTF32Encoding.getBytesOverload.apply(this, params);
     }
 
     /**
@@ -282,19 +410,7 @@ export default class UTF32Encoding extends Encoding {
     public override getCharCount(bytes: Uint8Array, index: number, count: number): number;
 
     public getCharCount(...params: any): any {
-        UTF32Encoding.prototype.getCharCount = overload()
-            .add([Uint8Array], function (this: UTF32Encoding, bytes: Uint8Array): number {
-                return this.getString(bytes).length;
-            })
-            .add([Uint8Array, Number, Number], function (this: UTF32Encoding, bytes: Uint8Array, index: number, count: number): number {
-                if (index < 0 || count < 0 || index + count > bytes.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return this.getString(bytes, index, count).length;
-            });
-
-        return UTF32Encoding.prototype.getCharCount.apply(this, params);
+        return UTF32Encoding.getCharCountOverload.apply(this, params);
     }
 
     /**
@@ -304,16 +420,7 @@ export default class UTF32Encoding extends Encoding {
     public override getPreamble(): Uint8Array;
 
     public getPreamble(...params: any): any {
-        UTF32Encoding.prototype.getPreamble = overload([], function (this: UTF32Encoding): Uint8Array {
-            if (this.#byteOrderMark) {
-                return this.#bigEndian 
-                    ? new Uint8Array([0x00, 0x00, 0xFE, 0xFF]) 
-                    : new Uint8Array([0xFF, 0xFE, 0x00, 0x00]);
-            }
-            return new Uint8Array(0);
-        });
-
-        return UTF32Encoding.prototype.getPreamble.apply(this, params);
+        return UTF32Encoding.getPreambleOverload.apply(this, params);
     }
 
     /**
@@ -334,19 +441,7 @@ export default class UTF32Encoding extends Encoding {
     public override getString(bytes: Uint8Array, index: number, count: number): string;
 
     public getString(...params: any): any {
-        UTF32Encoding.prototype.getString = overload()
-            .add([Uint8Array], function (this: UTF32Encoding, bytes: Uint8Array): string {
-                return UTF32Encoding.#uint32ArrayToString(bytes, this.#bigEndian);
-            })
-            .add([Uint8Array, Number, Number], function (this: UTF32Encoding, bytes: Uint8Array, index: number, count: number): string {
-                if (index < 0 || count < 0 || index + count > bytes.byteLength) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return UTF32Encoding.#uint32ArrayToString(new Uint8Array(bytes.buffer, index, count), this.#bigEndian);
-            });
-
-        return UTF32Encoding.prototype.getString.apply(this, params);
+        return UTF32Encoding.getStringOverload.apply(this, params);
     }
 
     static {

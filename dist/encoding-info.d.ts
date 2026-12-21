@@ -1,10 +1,17 @@
-import Encoding from "./encoding";
-declare const CONSTRUCTOR_SYMBOL: unique symbol;
+import type Encoding from "./encoding";
 /**
  * 提供有关编码的基本信息。
  */
 export default class EncodingInfo {
     #private;
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload;
+    /**
+     * [私有]获取编码对象的重载实现。
+     */
+    private static readonly getEncodingOverload;
     /**
      * 获取编码的代码页标识符。
      * @returns 编码的代码页标识符。
@@ -34,12 +41,10 @@ export default class EncodingInfo {
      * @param encoding 编码对象。
      */
     constructor(codePage: number, displayName: string, name: string, names: string[], encoding: Encoding);
-    [CONSTRUCTOR_SYMBOL](...params: any): void;
     /**
      * 返回 Encoding 对象，它对应于当前 EncodingInfo 对象。
      * @returns 一个 Encoding 对象，它对应于当前 EncodingInfo 对象。
      */
     getEncoding(): Encoding;
 }
-export {};
 //# sourceMappingURL=encoding-info.d.ts.map

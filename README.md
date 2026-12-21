@@ -1,6 +1,6 @@
 # @jyostudio/text
 
-提供了强大的文本处理能力，包括 `StringBuilder` 和多种字符编码支持（ASCII, UTF-8, UTF-16, UTF-32）。
+提供了强大的文本处理能力，包括 `StringBuilder` 和完整的 .NET 代码页支持（149 个官方代码页标识符）：ASCII、UTF-7/8/16/32、GB2312、GBK、GB18030、Big5/Big5-HKSCS/CP950/Big5-Eten、Shift_JIS/CP932、EUC-JP、ISO-2022-JP、EUC-KR/CP949、HZ-GB-2312、ISO-2022-KR、ISO-2022-CN、EUC-TW/CNS 11643、Johab、Mac CJK、EBCDIC DBCS，以及 Windows、DOS、ISO-8859、KOI8、Mac、EBCDIC、ISCII、IA5 等 105 种单字节代码页。
 
 ## 安装
 
@@ -38,6 +38,15 @@ console.log(sb.toString()); // "Hello World"
 const utf8 = Encoding.utf8;
 const bytes = utf8.getBytes("你好");
 console.log(bytes);
+
+// 识别编码
+import { detectEncoding, detectEncodings, EncodingDetector } from "@jyostudio/text";
+const result = detectEncoding(bytes);
+console.log(result?.webName, result?.confidence); // "utf-8" 0.99
+console.log(result?.encoding.getString(bytes));   // "你好"
+
+const candidates = detectEncodings(bytes, { limit: 5 });
+const best = new EncodingDetector(bytes).best;
 ```
 
 ## 按需引用 (独立模块)

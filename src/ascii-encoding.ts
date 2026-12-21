@@ -2,12 +2,75 @@ import overload from "@jyostudio/overload";
 import Encoding from "./encoding";
 import EncodingInfo from "./encoding-info";
 
-const CONSTRUCTOR_SYMBOL = Symbol("constructor");
+const ASCII_DECODE_TABLE = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+    ASCII_DECODE_TABLE[i] = i <= 0x7F ? i : 63;
+}
 
 /**
  * 表示 Unicode 字符的 ASCII 字符编码。
  */
 export default class ASCIIEncoding extends Encoding {
+    /**
+     * [私有]构造函数的重载实现。
+     */
+    private static readonly constructorOverload = overload([], function (): void { }).compile();
+
+    /**
+     * [私有]计算编码字节数的重载实现。
+     */
+    private static readonly getByteCountOverload = overload([String], function (s: string): number {
+        return s.length;
+    }).compile();
+
+    /**
+     * [私有]编码字符串的重载实现。
+     */
+    private static readonly getBytesOverload = overload()
+        .add([String], function (s: string) {
+            return ASCIIEncoding.#stringToUint8Array(s);
+        })
+        .add([String, Number, Number], function (s: string, index: number, count: number): Uint8Array {
+            if (index < 0 || count < 0 || index + count > s.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return ASCIIEncoding.#stringToUint8Array(s.substring(index, index + count));
+        })
+        .compile();
+
+    /**
+     * [私有]计算解码字符数的重载实现。
+     */
+    private static readonly getCharCountOverload = overload()
+        .add([Uint8Array], function (bytes: Uint8Array): number {
+            return bytes.byteLength;
+        })
+        .add([Uint8Array, Number, Number], function (bytes: Uint8Array, index: number, count: number): number {
+            if (index < 0 || count < 0 || index + count > bytes.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return count;
+        })
+        .compile();
+
+    /**
+     * [私有]解码字节数组的重载实现。
+     */
+    private static readonly getStringOverload = overload()
+        .add([Uint8Array], function (bytes: Uint8Array): string {
+            return ASCIIEncoding.#uint8ArrayToString(bytes);
+        })
+        .add([Uint8Array, Number, Number], function (bytes: Uint8Array, index: number, count: number): string {
+            if (index < 0 || count < 0 || index + count > bytes.byteLength) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return ASCIIEncoding.#uint8ArrayToString(bytes, index, count);
+        })
+        .compile();
+
     /**
      * [私有]ASCII 编码的代码页标识符。
      */
@@ -130,13 +193,8 @@ export default class ASCIIEncoding extends Encoding {
     public constructor();
     public constructor(...params: any) {
         super();
-        this[CONSTRUCTOR_SYMBOL].apply(this, params);
+        ASCIIEncoding.constructorOverload.apply(this, params);
     }
-
-    [CONSTRUCTOR_SYMBOL](...params: any): void {
-        ASCIIEncoding.prototype[CONSTRUCTOR_SYMBOL] = overload([], function () { });
-        this[CONSTRUCTOR_SYMBOL].apply(this, params);
-    };
 
     /**
      * 将字符串转换为 Uint8Array。
@@ -145,13 +203,9 @@ export default class ASCIIEncoding extends Encoding {
      */
     static #stringToUint8Array(str: string): Uint8Array {
         const buffer = new Uint8Array(str.length);
-        const view = new DataView(buffer.buffer);
         for (let i = 0; i < str.length; i++) {
-            let code = str[i].charCodeAt(0);
-            if (code > 0x7F) {  // ASCII 字符范围是 0-127 (0x7F)
-                code = 63;      // 使用 '?' (ASCII 63) 替换非 ASCII 字符
-            }
-            view.setUint8(i, code);
+            const code = str.charCodeAt(i);
+            buffer[i] = code > 0x7F ? 63 : code;
         }
         return buffer;
     }
@@ -159,12 +213,24 @@ export default class ASCIIEncoding extends Encoding {
     /**
      * 将 Uint8Array 转换为字符串。
      * @param arr 要转换的 Uint8Array。
+     * @param start 要解码的起始字节位置。
+     * @param count 要解码的字节数。
      * @returns 包含字符串解码结果的字符串。
      */
-    static #uint8ArrayToString(arr: Uint8Array): string {
+    static #uint8ArrayToString(arr: Uint8Array, start = 0, count = arr.byteLength): string {
+        const limit = start + count;
+        const chunk = new Uint16Array(4096);
+        let pos = 0;
         let str = "";
-        for (let i = 0; i < arr.byteLength; i++) {
-            str += String.fromCharCode(arr[i]);
+        for (let i = start; i < limit; i++) {
+            chunk[pos++] = ASCII_DECODE_TABLE[arr[i]];
+            if (pos === 4096) {
+                str += String.fromCharCode.apply(null, chunk as any);
+                pos = 0;
+            }
+        }
+        if (pos > 0) {
+            str += String.fromCharCode.apply(null, chunk.subarray(0, pos) as any);
         }
         return str;
     }
@@ -177,11 +243,7 @@ export default class ASCIIEncoding extends Encoding {
     public override getByteCount(s: string): number;
 
     public getByteCount(...params: any): any {
-        ASCIIEncoding.prototype.getByteCount = overload([String], function (this: ASCIIEncoding, s: string): number {
-            return this.getBytes(s).byteLength;
-        });
-
-        return ASCIIEncoding.prototype.getByteCount.apply(this, params);
+        return ASCIIEncoding.getByteCountOverload.apply(this, params);
     }
 
     /**
@@ -200,19 +262,7 @@ export default class ASCIIEncoding extends Encoding {
      */
     public override getBytes(s: string, index: number, count: number): Uint8Array;
     public override getBytes(...params: any): any {
-        ASCIIEncoding.prototype.getBytes = overload()
-            .add([String], function (s: string) {
-                return ASCIIEncoding.#stringToUint8Array(s);
-            })
-            .add([String, Number, Number], function (s: string, index: number, count: number): Uint8Array {
-                if (index < 0 || count < 0 || index + count > s.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return ASCIIEncoding.#stringToUint8Array(s.substring(index, index + count));
-            });
-
-        return ASCIIEncoding.prototype.getBytes.apply(this, params);
+        return ASCIIEncoding.getBytesOverload.apply(this, params);
     }
 
     /**
@@ -231,19 +281,7 @@ export default class ASCIIEncoding extends Encoding {
      */
     public override getCharCount(bytes: Uint8Array, index: number, count: number): number;
     public override getCharCount(...params: any): any {
-        ASCIIEncoding.prototype.getCharCount = overload()
-            .add([Uint8Array], function (this: ASCIIEncoding, bytes: Uint8Array): number {
-                return this.getString(bytes).length;
-            })
-            .add([Uint8Array, Number, Number], function (this: ASCIIEncoding, bytes: Uint8Array, index: number, count: number): number {
-                if (index < 0 || count < 0 || index + count > bytes.length) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return this.getString(bytes, index, count).length;
-            });
-
-        return ASCIIEncoding.prototype.getCharCount.apply(this, params);
+        return ASCIIEncoding.getCharCountOverload.apply(this, params);
     }
 
     /**
@@ -262,19 +300,7 @@ export default class ASCIIEncoding extends Encoding {
      */
     public override getString(bytes: Uint8Array, index: number, count: number): string;
     public override getString(...params: any): any {
-        ASCIIEncoding.prototype.getString = overload()
-            .add([Uint8Array], function (this: ASCIIEncoding, bytes: Uint8Array): string {
-                return ASCIIEncoding.#uint8ArrayToString(bytes);
-            })
-            .add([Uint8Array, Number, Number], function (this: ASCIIEncoding, bytes: Uint8Array, index: number, count: number): string {
-                if (index < 0 || count < 0 || index + count > bytes.byteLength) {
-                    throw new RangeError("索引或数量超出范围。");
-                }
-
-                return ASCIIEncoding.#uint8ArrayToString(new Uint8Array(bytes.buffer, index, count));
-            });
-
-        return ASCIIEncoding.prototype.getString.apply(this, params);
+        return ASCIIEncoding.getStringOverload.apply(this, params);
     }
 
     static {

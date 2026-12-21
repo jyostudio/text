@@ -1,16 +1,76 @@
 import List from "@jyostudio/list";
 import overload from "@jyostudio/overload";
 
-const CONSTRUCTOR_SYMBOL = Symbol("constructor");
-
 /**
  * 表示可变字符字符串。
  */
 export default class StringBuilder {
     /**
-     * [私有]存储字符的内部数组。
+     * [私有]构造函数的重载实现。
      */
-    #chars: string[] = [];
+    private static readonly constructorOverload = overload()
+        .add([], function (this: StringBuilder): StringBuilder {
+            return StringBuilder.constructorOverload.call(this, "", 0, 0);
+        })
+        .add([Number], function (this: StringBuilder, maxCapacity: number): StringBuilder {
+            if (!Number.isInteger(maxCapacity) || maxCapacity < 1) {
+                throw new RangeError("容量必须大于 0。");
+            }
+
+            this.#maxCapacity = maxCapacity;
+            return StringBuilder.constructorOverload.call(this, "", 0, 0);
+        })
+        .add([String], function (this: StringBuilder, value: string): StringBuilder {
+            return StringBuilder.constructorOverload.call(this, value, 0, value.length);
+        })
+        .add([String, Number, Number], function (this: StringBuilder, value: string, startIndex: number, length: number): StringBuilder {
+            if (!Number.isInteger(startIndex) || !Number.isInteger(length) || startIndex < 0 || length < 0 || startIndex + length > value.length) {
+                throw new RangeError("“startIndex”加“length”超出范围。");
+            }
+
+            const data = new Uint16Array(length);
+            for (let i = 0; i < length; i++) {
+                data[i] = value.charCodeAt(startIndex + i);
+            }
+            this.#data = data;
+            this.#length = length;
+            return this.#initProxy();
+        })
+        .compile();
+
+    /**
+     * [私有]设置长度的重载实现。
+     */
+    private static readonly setLengthOverload = overload([Number], function (this: StringBuilder, value: number): void {
+        if (!Number.isInteger(value) || value < 0 || value > this.#maxCapacity) {
+            throw new RangeError("长度超出范围。");
+        }
+
+        if (value > this.#length) {
+            this.#ensureCapacity(value);
+            this.#data.fill(0, this.#length, value);
+        }
+        this.#length = value;
+    }).compile();
+
+    /**
+     * [私有]判断值是否为字符串数组或字符串 List。
+     * @param value 待判断的值。
+     * @returns 是否为可追加/插入的字符序列。
+     */
+    static #isStringList(value: unknown): value is string[] | List<String> {
+        return Array.isArray(value) || (value instanceof List && value.getInnerType() === String);
+    }
+
+    /**
+     * [私有]按 UTF-16 码元存储字符的缓冲区。
+     */
+    #data: Uint16Array = new Uint16Array(0);
+
+    /**
+     * [私有]当前字符数量（UTF-16 码元）。
+     */
+    #length: number = 0;
 
     /**
      * [私有]StringBuilder 实例的最大容量。
@@ -40,7 +100,7 @@ export default class StringBuilder {
      * @returns 此实例当前的字符数。
      */
     public get length(): number {
-        return this.#chars.length;
+        return this.#length;
     }
 
     /**
@@ -48,7 +108,7 @@ export default class StringBuilder {
      * @param value 此实例新的字符数。
      */
     public set length(value: number) {
-        this.#chars.length = value;
+        StringBuilder.setLengthOverload.call(this, value);
     }
 
     /**
@@ -79,8 +139,8 @@ export default class StringBuilder {
     public constructor(...params: any) {
         Object.defineProperties(this, {
             length: {
-                get: () => this.#chars.length,
-                set: overload([Number], (value: number) => this.#chars.length = value)
+                get: () => this.#length,
+                set: (value: number) => StringBuilder.setLengthOverload.call(this, value)
             }
         });
 
@@ -88,45 +148,286 @@ export default class StringBuilder {
             throw new Error("不能从 StringBuilder 类继承。");
         }
 
-        return StringBuilder[CONSTRUCTOR_SYMBOL].apply(this, params);
+        return StringBuilder.constructorOverload.apply(this, params);
     }
 
     /**
-     * [私有]构造函数的内部实现。
-     * @param params 构造函数参数。
-     * @returns StringBuilder 实例。
+     * [私有]获取对外的代理实例。
+     * @returns 代理实例（未创建代理时返回自身）。
      */
-    private static [CONSTRUCTOR_SYMBOL](...params: any): StringBuilder {
-        StringBuilder[CONSTRUCTOR_SYMBOL] = overload()
-            .add([], function (this: StringBuilder) {
-                return StringBuilder[CONSTRUCTOR_SYMBOL].call(this, "", 0, 0);
-            })
-            .add([Number], function (this: StringBuilder, maxCapacity: number) {
-                if (maxCapacity < 1) {
-                    throw new RangeError("容量必须大于 0。");
-                }
+    #self(): StringBuilder {
+        return this.#proxy ?? this;
+    }
 
-                this.#maxCapacity = maxCapacity;
-                return StringBuilder[CONSTRUCTOR_SYMBOL].call(this, "", 0, 0);
-            })
-            .add([String], function (this: StringBuilder, value: string) {
-                return StringBuilder[CONSTRUCTOR_SYMBOL].call(this, value, 0, value.length);
-            })
-            .add([String, Number, Number], function (this: StringBuilder, value: string, startIndex: number, length: number) {
-                if (startIndex + length < 0 || startIndex + length > value.length) {
-                    throw new RangeError("“startIndex”加“length”超出范围。");
-                }
+    /**
+     * [私有]确保缓冲区能容纳指定数量的码元。
+     * @param required 需要的码元数量。
+     */
+    #ensureCapacity(required: number): void {
+        if (required > this.#maxCapacity) {
+            throw new RangeError("容量超出范围。");
+        }
+        if (required <= this.#data.length) {
+            return;
+        }
 
-                const proxy = this.#initProxy();
+        let capacity = this.#data.length;
+        if (capacity < 16) {
+            capacity = Math.min(this.#maxCapacity, 16);
+        }
+        while (capacity < required) {
+            capacity = Math.min(this.#maxCapacity, capacity * 2);
+            if (capacity >= required) {
+                break;
+            }
+        }
 
-                for (let i = 0; i < length; i++) {
-                    this.append(value[startIndex + i]);
-                }
+        const next = new Uint16Array(Math.min(this.#maxCapacity, Math.max(required, capacity)));
+        next.set(this.#data.subarray(0, this.#length));
+        this.#data = next;
+    }
 
-                return proxy;
-            });
+    /**
+     * [私有]将指定码元范围转换为字符串。
+     * @param startIndex 起始位置。
+     * @param length 码元数量。
+     * @returns 转换后的字符串。
+     */
+    #rangeToString(startIndex: number, length: number): string {
+        const end = startIndex + length;
+        const data = this.#data;
+        let result = "";
+        for (let i = startIndex; i < end; i += 4096) {
+            const chunkEnd = Math.min(i + 4096, end);
+            result += String.fromCharCode.apply(null, data.subarray(i, chunkEnd) as any);
+        }
+        return result;
+    }
 
-        return StringBuilder[CONSTRUCTOR_SYMBOL].apply(this, params);
+    /**
+     * [私有]追加字符子序列。
+     * @param value 字符序列。
+     * @param startIndex 起始位置。
+     * @param count 字符数。
+     * @returns 完成追加操作后对此实例的引用。
+     */
+    #appendChars(value: ArrayLike<string | null>, startIndex: number, count: number): StringBuilder {
+        if (!Number.isInteger(startIndex) || !Number.isInteger(count) || startIndex < 0 || count < 0 || startIndex + count > value.length) {
+            throw new RangeError("索引或数量超出范围。");
+        }
+
+        for (let i = 0; i < count; i++) {
+            const char = value[startIndex + i];
+            if (typeof char !== "string") {
+                throw new TypeError("值必须是一个字符。");
+            }
+
+            if (char.length !== 1) {
+                throw new RangeError("值必须是一个字符。");
+            }
+        }
+
+        this.#ensureCapacity(this.#length + count);
+        const data = this.#data;
+        let pos = this.#length;
+        const end = startIndex + count;
+        for (let i = startIndex; i < end; i++) {
+            data[pos++] = (value[i] as string).charCodeAt(0);
+        }
+        this.#length = pos;
+        return this.#self();
+    }
+
+    /**
+     * [私有]追加字符串。
+     * @param value 要追加的字符串。
+     * @returns 完成追加操作后对此实例的引用。
+     */
+    #appendText(value: string): StringBuilder {
+        this.#ensureCapacity(this.#length + value.length);
+        const data = this.#data;
+        let pos = this.#length;
+        for (let i = 0; i < value.length; i++) {
+            data[pos++] = value.charCodeAt(i);
+        }
+        this.#length = pos;
+        return this.#self();
+    }
+
+    /**
+     * [私有]重复追加字符串。
+     * @param value 要追加的字符串。
+     * @param repeatCount 重复次数。
+     * @returns 完成追加操作后对此实例的引用。
+     */
+    #appendRepeated(value: string, repeatCount: number): StringBuilder {
+        if (!Number.isInteger(repeatCount) || repeatCount < 0) {
+            throw new RangeError("“repeatCount”超出范围。");
+        }
+
+        const total = value.length * repeatCount;
+        this.#ensureCapacity(this.#length + total);
+        const data = this.#data;
+        let pos = this.#length;
+        for (let r = 0; r < repeatCount; r++) {
+            for (let i = 0; i < value.length; i++) {
+                data[pos++] = value.charCodeAt(i);
+            }
+        }
+        this.#length = pos;
+        return this.#self();
+    }
+
+    /**
+     * [私有]追加文本与行终止符。
+     * @param value 要追加的文本。
+     * @returns 完成追加操作后对此实例的引用。
+     */
+    #appendLineText(value: string): StringBuilder {
+        this.#ensureCapacity(this.#length + value.length + 2);
+        const data = this.#data;
+        let pos = this.#length;
+        for (let i = 0; i < value.length; i++) {
+            data[pos++] = value.charCodeAt(i);
+        }
+        data[pos++] = 0x0D;
+        data[pos++] = 0x0A;
+        this.#length = pos;
+        return this.#self();
+    }
+
+    /**
+     * [私有]插入字符子序列。
+     * @param index 插入位置。
+     * @param value 字符序列。
+     * @param startIndex value 中的起始位置。
+     * @param count 字符数。
+     * @returns 完成插入操作后对此实例的引用。
+     */
+    #insertChars(index: number, value: ArrayLike<string | null>, startIndex: number, count: number): StringBuilder {
+        if (!Number.isInteger(index) || index < 0 || index > this.length) {
+            throw new RangeError("索引超出范围。");
+        }
+
+        if (!Number.isInteger(startIndex) || !Number.isInteger(count) || startIndex < 0 || count < 0 || startIndex + count > value.length) {
+            throw new RangeError("索引或数量超出范围。");
+        }
+
+        for (let i = 0; i < count; i++) {
+            const char = value[startIndex + i];
+            if (typeof char !== "string") {
+                throw new TypeError("值必须是一个字符。");
+            }
+
+            if (char.length !== 1) {
+                throw new RangeError("值必须是一个字符。");
+            }
+        }
+
+        if (count === 0) {
+            return this.#self();
+        }
+
+        this.#ensureCapacity(this.#length + count);
+        const data = this.#data;
+        data.copyWithin(index + count, index, this.#length);
+        for (let i = 0; i < count; i++) {
+            data[index + i] = (value[startIndex + i] as string).charCodeAt(0);
+        }
+        this.#length += count;
+        return this.#self();
+    }
+
+    /**
+     * [私有]插入字符串。
+     * @param index 插入位置。
+     * @param value 要插入的字符串。
+     * @returns 完成插入操作后对此实例的引用。
+     */
+    #insertText(index: number, value: string): StringBuilder {
+        if (!Number.isInteger(index) || index < 0 || index > this.length) {
+            throw new RangeError("索引超出范围。");
+        }
+
+        if (value.length === 0) {
+            return this.#self();
+        }
+
+        this.#ensureCapacity(this.#length + value.length);
+        const data = this.#data;
+        data.copyWithin(index + value.length, index, this.#length);
+        for (let i = 0; i < value.length; i++) {
+            data[index + i] = value.charCodeAt(i);
+        }
+        this.#length += value.length;
+        return this.#self();
+    }
+
+    /**
+     * [私有]重复插入字符串。
+     * @param index 插入位置。
+     * @param value 要插入的字符串。
+     * @param repeatCount 重复次数。
+     * @returns 完成插入操作后对此实例的引用。
+     */
+    #insertRepeated(index: number, value: string, repeatCount: number): StringBuilder {
+        if (!Number.isInteger(repeatCount) || repeatCount < 0) {
+            throw new RangeError("“repeatCount”超出范围。");
+        }
+
+        if (!Number.isInteger(index) || index < 0 || index > this.length) {
+            throw new RangeError("索引超出范围。");
+        }
+
+        const total = value.length * repeatCount;
+        if (total === 0) {
+            return this.#self();
+        }
+
+        this.#ensureCapacity(this.#length + total);
+        const data = this.#data;
+        data.copyWithin(index + total, index, this.#length);
+        let pos = index;
+        for (let r = 0; r < repeatCount; r++) {
+            for (let i = 0; i < value.length; i++) {
+                data[pos++] = value.charCodeAt(i);
+            }
+        }
+        this.#length += total;
+        return this.#self();
+    }
+
+    /**
+     * [私有]替换指定范围内的字符。
+     * @param oldValue 要替换的字符。
+     * @param newValue 替换后的字符。
+     * @param startIndex 起始位置。
+     * @param count 字符数。
+     * @returns 完成替换操作后对此实例的引用。
+     */
+    #replaceRange(oldValue: string, newValue: string, startIndex: number, count: number): StringBuilder {
+        if (oldValue === null || oldValue.length !== 1) {
+            throw new RangeError("“oldValue”必须是一个字符。");
+        }
+
+        if (newValue === null || newValue.length !== 1) {
+            throw new RangeError("“newValue”必须是一个字符。");
+        }
+
+        if (!Number.isInteger(startIndex) || !Number.isInteger(count) || startIndex < 0 || count < 0 || startIndex + count > this.#length) {
+            throw new RangeError("“startIndex”加“count”超出范围。");
+        }
+
+        const data = this.#data;
+        const oldCode = oldValue.charCodeAt(0);
+        const newCode = newValue.charCodeAt(0);
+        const end = startIndex + count;
+        for (let i = startIndex; i < end; i++) {
+            if (data[i] === oldCode) {
+                data[i] = newCode;
+            }
+        }
+        return this.#self();
     }
 
     /**
@@ -134,23 +435,37 @@ export default class StringBuilder {
      * @returns 代理对象。
      */
     #initProxy(): StringBuilder {
+        const boundMethods = new Map<PropertyKey, { original: Function; bound: Function }>();
         return this.#proxy = new Proxy(this, {
-            get: (target, prop, receiver) => {
-                if (/^[0-9]*$/.test(prop as string)) {
-                    return this.#chars[prop as any];
+            get: (target, prop) => {
+                if (typeof prop === "string" && /^(0|[1-9][0-9]*)$/.test(prop)) {
+                    const index = Number(prop);
+                    return index < this.#length ? String.fromCharCode(this.#data[index]) : undefined;
                 }
 
-                if (typeof this[prop as keyof this] === "function") {
-                    return (this[prop as keyof this] as Function).bind(this);
+                const value = (this as any)[prop];
+                if (typeof value !== "function") {
+                    return value;
                 }
 
-                return this[prop as keyof this];
+                const cached = boundMethods.get(prop);
+                if (cached !== undefined && cached.original === value) {
+                    return cached.bound;
+                }
+
+                const bound = value.bind(this);
+                boundMethods.set(prop, { original: value, bound });
+                return bound;
             },
-            set: (target, prop, value, receiver) => {
-                if (/^[0-9]*$/.test(prop as string)) {
-                    const num = parseInt(prop as string, 10);
+            set: (target, prop, value) => {
+                if (typeof prop === "string" && /^-?(0|[1-9][0-9]*)$/.test(prop)) {
+                    const num = Number(prop);
 
-                    if (num < 0 || num > this.length) {
+                    if (num < 0) {
+                        throw new RangeError("索引超出范围。");
+                    }
+
+                    if (num >= this.length) {
                         throw new RangeError("索引超出范围。");
                     }
 
@@ -158,11 +473,15 @@ export default class StringBuilder {
                         throw new TypeError("值必须是 String 类型。");
                     }
 
+                    if (value.length !== 1) {
+                        throw new RangeError("值必须是一个字符。");
+                    }
+
                     if (num >= this.maxCapacity) {
                         throw new RangeError("容量超出范围。");
                     }
 
-                    this.#chars[prop as any] = value;
+                    this.#data[num] = value.charCodeAt(0);
                 } else {
                     (this as any)[prop] = value;
                 }
@@ -177,10 +496,51 @@ export default class StringBuilder {
      * @returns 字符迭代器。
      */
     *[Symbol.iterator](): Iterator<string> {
-        for (let i = 0; i < this.#chars.length; i++) {
-            yield this.#chars[i];
+        for (let i = 0; i < this.#length; i++) {
+            yield String.fromCharCode(this.#data[i]);
         }
     }
+
+    /**
+     * [私有]追加内容的重载实现。
+     */
+    private static readonly appendOverload = overload()
+        .add([Boolean], function (this: StringBuilder, value: boolean): StringBuilder {
+            return this.#appendText(value ? "True" : "False");
+        })
+        .add([String], function (this: StringBuilder, value: string): StringBuilder {
+            if (value === null) {
+                return this.#self();
+            }
+            return this.#appendText(value);
+        })
+        .add([String, Number], function (this: StringBuilder, value: string, repeatCount: number): StringBuilder {
+            if (value === null) {
+                return this.#appendRepeated("", repeatCount);
+            }
+            return this.#appendRepeated(value, repeatCount);
+        })
+        .add([String, Number, Number], function (this: StringBuilder, value: string, startIndex: number, count: number): StringBuilder {
+            if (value === null) {
+                return this.#appendChars([], 0, 0);
+            }
+            if (!Number.isInteger(startIndex) || !Number.isInteger(count) || startIndex < 0 || count < 0 || startIndex + count > value.length) {
+                throw new RangeError("索引或数量超出范围。");
+            }
+
+            return this.#appendText(value.substring(startIndex, startIndex + count));
+        })
+        .add([Number], function (this: StringBuilder, value: number): StringBuilder {
+            return this.#appendText("" + value);
+        })
+        .add([Object], function (this: StringBuilder, value: {} | null): StringBuilder {
+            if (value === null) {
+                return this.#self();
+            }
+
+            return this.#appendText(value.toString());
+        })
+        .compile();
 
     /**
      * 向此实例追加指定的布尔值的字符串表示形式。
@@ -236,53 +596,53 @@ export default class StringBuilder {
      */
     public append(value: object): StringBuilder;
     public append(...params: any): StringBuilder {
-        StringBuilder.prototype.append = overload()
-            .add([Boolean], function (this: StringBuilder, value: boolean): StringBuilder {
-                if (value) {
-                    return this.append(['T', 'r', 'u', 'e']);
-                } else {
-                    return this.append(['F', 'a', 'l', 's', 'e']);
+        if (params.length === 1) {
+            const value = params[0];
+            if (typeof value === "string") {
+                return this.#appendText(value);
+            }
+            if (typeof value === "number") {
+                return this.#appendText("" + value);
+            }
+            if (typeof value === "boolean") {
+                return this.#appendText(value ? "True" : "False");
+            }
+            if (StringBuilder.#isStringList(value)) {
+                return this.#appendChars(value, 0, value.length);
+            }
+        } else if (params.length === 2 && typeof params[0] === "string" && typeof params[1] === "number") {
+            return this.#appendRepeated(params[0], params[1]);
+        } else if (params.length === 3) {
+            if (typeof params[0] === "string" && typeof params[1] === "number" && typeof params[2] === "number") {
+                const value = params[0];
+                const startIndex = params[1];
+                const count = params[2];
+                if (!Number.isInteger(startIndex) || !Number.isInteger(count) || startIndex < 0 || count < 0 || startIndex + count > value.length) {
+                    throw new RangeError("索引或数量超出范围。");
                 }
-            })
-            .add([String], function (this: StringBuilder, value: string): StringBuilder {
-                return this.append([...value]);
-            })
-            .add([String, Number], function (this: StringBuilder, value: string, repeatCount: number): StringBuilder {
-                for (let i = 0; i < repeatCount; i++) {
-                    this.append([...value]);
-                }
-                return this;
-            })
-            .add([String, Number, Number], function (this: StringBuilder, value: string, startIndex: number, count: number): StringBuilder {
-                return this.append([...value.substr(startIndex, count)]);
-            })
-            .add([[Array, List.T(String)]], function (this: StringBuilder, value: string[] | List<String>): StringBuilder {
-                return this.append(value, 0, value.length);
-            })
-            .add([[Array, List.T(String)], Number, Number], function (this: StringBuilder, value: string[] | List<String>, startIndex: number, count: number): StringBuilder {
-                if (this.length + count > this.maxCapacity) {
-                    throw new RangeError("容量超出范围。");
-                }
-
-                for (let i = 0; i < count; i++) {
-                    if (value[startIndex + i].length > 1) {
-                        throw new RangeError("值必须是一个字符。");
-                    }
-
-                    this.#chars.push(value[startIndex + i]);
-                }
-
-                return this;
-            })
-            .add([Number], function (this: StringBuilder, value: number): StringBuilder {
-                return this.append([...("" + value)]);
-            })
-            .add([Object], function (this: StringBuilder, value: object): StringBuilder {
-                return this.append([...value.toString()]);
-            });
-
-        return StringBuilder.prototype.append.apply(this, params);
+                return this.#appendText(value.substring(startIndex, startIndex + count));
+            }
+            if (StringBuilder.#isStringList(params[0])) {
+                return this.#appendChars(params[0], params[1], params[2]);
+            }
+        }
+        return StringBuilder.appendOverload.apply(this, params);
     }
+
+    /**
+     * [私有]追加换行符的重载实现。
+     */
+    private static readonly appendLineOverload = overload()
+        .add([], function (this: StringBuilder): StringBuilder {
+            return this.#appendChars(["\r", "\n"], 0, 2);
+        })
+        .add([String], function (this: StringBuilder, value: string): StringBuilder {
+            if (value === null) {
+                return this.#appendChars(["\r", "\n"], 0, 2);
+            }
+            return this.#appendLineText(value);
+        })
+        .compile();
 
     /**
      * 将默认的行终止符追加到当前 StringBuilder 对象的末尾。
@@ -298,31 +658,47 @@ export default class StringBuilder {
     public appendLine(value: string): StringBuilder;
 
     public appendLine(...params: any): StringBuilder {
-        StringBuilder.prototype.appendLine = overload()
-            .add([], function (this: StringBuilder): StringBuilder {
-                return this.append(["\r", "\n"]);
-            })
-            .add([String], function (this: StringBuilder, value: string): StringBuilder {
-                this.append(value);
-                this.appendLine();
-                return this;
-            });
-
-        return StringBuilder.prototype.appendLine.apply(this, params);
+        if (params.length === 0) {
+            return this.#appendChars(["\r", "\n"], 0, 2);
+        }
+        if (params.length === 1 && typeof params[0] === "string") {
+            return this.#appendLineText(params[0]);
+        }
+        return StringBuilder.appendLineOverload.apply(this, params);
     }
+
+    /**
+     * [私有]清空内容的重载实现。
+     */
+    private static readonly clearOverload = overload([], function (this: StringBuilder): StringBuilder {
+        this.#length = 0;
+        return this.#self();
+    }).compile();
 
     /**
      * 从当前 StringBuilder 实例中移除所有字符。
      * @returns 其 StringBuilder.Length 为 0（零）的对象。
      */
     public clear(): StringBuilder {
-        StringBuilder.prototype.clear = overload([], function (this: StringBuilder): StringBuilder {
-            this.#chars.length = 0;
-            return this;
-        });
-
-        return StringBuilder.prototype.clear.apply(this, []);
+        return StringBuilder.clearOverload.apply(this, []);
     }
+
+    /**
+     * [私有]复制字符到目标数组的重载实现。
+     */
+    private static readonly copyToOverload = overload([Number, Array, Number, Number], function (this: StringBuilder, sourceIndex: number, destination: string[], destinationIndex: number, count: number): void {
+        if (!Number.isInteger(sourceIndex) || !Number.isInteger(destinationIndex) || !Number.isInteger(count) || sourceIndex < 0 || destinationIndex < 0 || count < 0 || sourceIndex + count > this.length) {
+            throw new RangeError("索引或数量超出范围。");
+        }
+
+        if (destinationIndex + count > destination.length) {
+            throw new RangeError("目标数组长度不足。");
+        }
+
+        for (let i = 0; i < count; i++) {
+            destination[destinationIndex + i] = String.fromCharCode(this.#data[sourceIndex + i]);
+        }
+    }).compile();
 
     /**
      * 将此实例的指定段中的字符复制到目标数组的指定段中。
@@ -332,14 +708,39 @@ export default class StringBuilder {
      * @param count 要复制的字符数。
      */
     public copyTo(sourceIndex: number, destination: string[], destinationIndex: number, count: number): void {
-        StringBuilder.prototype.copyTo = overload([Number, Array, Number, Number], function (this: StringBuilder, sourceIndex: number, destination: string[], destinationIndex: number, count: number): void {
-            for (let i = 0; i < count; i++) {
-                destination[destinationIndex + i] = this.#chars[sourceIndex + i];
-            }
-        });
-
-        return StringBuilder.prototype.copyTo.apply(this, [sourceIndex, destination, destinationIndex, count]);
+        return StringBuilder.copyToOverload.apply(this, [sourceIndex, destination, destinationIndex, count]);
     }
+
+    /**
+     * [私有]插入内容的重载实现。
+     */
+    private static readonly insertOverload = overload()
+        .add([Number, Boolean], function (this: StringBuilder, index: number, value: boolean): StringBuilder {
+            return this.#insertText(index, value ? "True" : "False");
+        })
+        .add([Number, String], function (this: StringBuilder, index: number, value: string): StringBuilder {
+            if (value === null) {
+                return this.#insertChars(index, [], 0, 0);
+            }
+            return this.#insertText(index, value);
+        })
+        .add([Number, String, Number], function (this: StringBuilder, index: number, value: string, repeatCount: number): StringBuilder {
+            if (value === null) {
+                return this.#insertRepeated(index, "", repeatCount);
+            }
+            return this.#insertRepeated(index, value, repeatCount);
+        })
+        .add([Number, Number], function (this: StringBuilder, index: number, value: number): StringBuilder {
+            return this.#insertText(index, "" + value);
+        })
+        .add([Number, Object], function (this: StringBuilder, index: number, value: {} | null): StringBuilder {
+            if (value === null) {
+                return this.#self();
+            }
+
+            return this.#insertText(index, value.toString());
+        })
+        .compile();
 
     /**
      * 向此实例的指定位置插入布尔值的字符串表示形式。
@@ -394,58 +795,51 @@ export default class StringBuilder {
      */
     public insert(index: number, value: object): StringBuilder;
     public insert(...params: any): StringBuilder {
-        StringBuilder.prototype.insert = overload()
-            .add([Number, Boolean], function (this: StringBuilder, index: number, value: boolean): StringBuilder {
-                if (value) {
-                    return this.insert(index, ['T', 'r', 'u', 'e']);
-                } else {
-                    return this.insert(index, ['F', 'a', 'l', 's', 'e']);
+        if (params.length === 2) {
+            const index = params[0];
+            const value = params[1];
+            if (typeof index === "number") {
+                if (typeof value === "string") {
+                    return this.#insertText(index, value);
                 }
-            })
-            .add([Number, String], function (this: StringBuilder, index: number, value: string): StringBuilder {
-                return this.insert(index, [...value]);
-            })
-            .add([Number, String, Number], function (this: StringBuilder, index: number, value: string, repeatCount: number): StringBuilder {
-                for (let i = 0; i < repeatCount; i++) {
-                    this.insert(index, [...value]);
+                if (typeof value === "number") {
+                    return this.#insertText(index, "" + value);
                 }
-                return this;
-            })
-            .add([Number, [Array, List.T(String)]], function (this: StringBuilder, index: number, value: string[] | List<String>): StringBuilder {
-                return this.insert(index, value, 0, value.length);
-            })
-            .add([Number, [Array, List.T(String)], Number, Number], function (this: StringBuilder, index: number, value: string[] | List<String>, startIndex: number, count: number): StringBuilder {
-                if (index < 0 || index > this.length) {
-                    throw new RangeError("索引超出范围。");
+                if (typeof value === "boolean") {
+                    return this.#insertText(index, value ? "True" : "False");
                 }
-
-                if (this.length + count > this.maxCapacity) {
-                    throw new RangeError("容量超出范围。");
+                if (StringBuilder.#isStringList(value)) {
+                    return this.#insertChars(index, value, 0, value.length);
                 }
-
-                for (let i = 0; i < count; i++) {
-                    if (typeof value[startIndex + i] !== "string") {
-                        throw new TypeError("值必须是一个字符。");
-                    }
-
-                    if (value[startIndex + i].length > 1) {
-                        throw new RangeError("值必须是一个字符。");
-                    }
-                    
-                    this.#chars.splice(index + i, 0, value[startIndex + i]);
-                }
-
-                return this;
-            })
-            .add([Number, Number], function (this: StringBuilder, index: number, value: number): StringBuilder {
-                return this.insert(index, [...("" + value)]);
-            })
-            .add([Number, Object], function (this: StringBuilder, index: number, value: object): StringBuilder {
-                return this.insert(index, [...value.toString()]);
-            });
-
-        return StringBuilder.prototype.insert.apply(this, params);
+            }
+        } else if (params.length === 3 && typeof params[0] === "number" && typeof params[1] === "string" && typeof params[2] === "number") {
+            return this.#insertRepeated(params[0], params[1], params[2]);
+        } else if (params.length === 4 && typeof params[0] === "number" && StringBuilder.#isStringList(params[1])) {
+            return this.#insertChars(params[0], params[1], params[2], params[3]);
+        }
+        return StringBuilder.insertOverload.apply(this, params);
     }
+
+    /**
+     * [私有]移除指定范围字符的重载实现。
+     */
+    private static readonly removeOverload = overload([Number, Number], function (this: StringBuilder, startIndex: number, length: number): StringBuilder {
+        if (!Number.isInteger(startIndex) || startIndex < 0) {
+            throw new RangeError("“startIndex”超出范围。");
+        }
+
+        if (!Number.isInteger(length) || length < 0) {
+            throw new RangeError("“length”超出范围。");
+        }
+
+        if (startIndex + length > this.length) {
+            throw new RangeError("“startIndex”加“length”超出范围。");
+        }
+
+        this.#data.copyWithin(startIndex, startIndex + length, this.#length);
+        this.#length -= length;
+        return this.#self();
+    }).compile();
 
     /**
      * 将指定范围的字符从此实例中移除。
@@ -454,25 +848,20 @@ export default class StringBuilder {
      * @returns 切除操作完成后对此实例的引用。
      */
     public remove(startIndex: number, length: number): StringBuilder {
-        StringBuilder.prototype.remove = overload([Number, Number], function (this: StringBuilder, startIndex: number, length: number): StringBuilder {
-            if (startIndex < 0) {
-                throw new RangeError("“startIndex”超出范围。");
-            }
-
-            if (length < 0) {
-                throw new RangeError("“length”超出范围。");
-            }
-
-            if (startIndex + length > this.length) {
-                throw new RangeError("“startIndex”加“length”超出范围。");
-            }
-
-            this.#chars.splice(startIndex, length);
-            return this;
-        });
-
-        return StringBuilder.prototype.remove.apply(this, [startIndex, length]);
+        return StringBuilder.removeOverload.apply(this, [startIndex, length]);
     }
+
+    /**
+     * [私有]替换字符的重载实现。
+     */
+    private static readonly replaceOverload = overload()
+        .add([String, String], function (this: StringBuilder, oldValue: string, newValue: string): StringBuilder {
+            return this.#replaceRange(oldValue, newValue, 0, this.length);
+        })
+        .add([String, String, Number, Number], function (this: StringBuilder, oldValue: string, newValue: string, startIndex: number, count: number): StringBuilder {
+            return this.#replaceRange(oldValue, newValue, startIndex, count);
+        })
+        .compile();
 
     /**
      * 将此实例中出现的所有指定字符替换为其他指定字符。
@@ -491,30 +880,32 @@ export default class StringBuilder {
      */
     public replace(oldValue: string, newValue: string, startIndex: number, count: number): StringBuilder;
     public replace(...params: any): StringBuilder {
-        StringBuilder.prototype.replace = overload()
-            .add([String, String], function (this: StringBuilder, oldValue: string, newValue: string): StringBuilder {
-                return this.replace(oldValue, newValue, 0, this.length);
-            })
-            .add([String, String, Number, Number], function (this: StringBuilder, oldValue: string, newValue: string, startIndex: number, count: number): StringBuilder {
-                if (oldValue.length > 1) {
-                    throw new RangeError("“oldValue”必须是一个字符。");
-                }
-
-                if (newValue.length > 1) {
-                    throw new RangeError("“newValue”必须是一个字符。");
-                }
-
-                for (let i = 0; i < count; i++) {
-                    if (this.#chars[startIndex + i] === oldValue) {
-                        this.#chars[startIndex + i] = newValue;
-                    }
-                }
-
-                return this;
-            });
-
-        return StringBuilder.prototype.replace.apply(this, params);
+        return StringBuilder.replaceOverload.apply(this, params);
     }
+
+    /**
+     * [私有]转换为字符串的重载实现。
+     */
+    private static readonly toStringOverload = overload()
+        .add([], function (this: StringBuilder): string {
+            return this.#rangeToString(0, this.#length);
+        })
+        .add([Number, Number], function (this: StringBuilder, startIndex: number, length: number): string {
+            if (!Number.isInteger(startIndex) || startIndex < 0) {
+                throw new RangeError("“startIndex”超出范围。");
+            }
+
+            if (!Number.isInteger(length) || length < 0) {
+                throw new RangeError("“length”超出范围。");
+            }
+
+            if (startIndex + length > this.length) {
+                throw new RangeError("“startIndex”加“length”超出范围。");
+            }
+
+            return this.#rangeToString(startIndex, length);
+        })
+        .compile();
 
     /**
      * 将此实例的值转换为 String。
@@ -529,30 +920,23 @@ export default class StringBuilder {
      */
     public toString(startIndex: number, length: number): string;
     public toString(...params: any): string {
-        StringBuilder.prototype.toString = overload()
-            .add([], function (this: StringBuilder): string {
-                return this.#chars.join("");
-            })
-            .add([Number, Number], function (this: StringBuilder, startIndex: number, length: number): string {
-                if (startIndex < 0) {
-                    throw new RangeError("“startIndex”超出范围。");
-                }
-
-                if (length < 0) {
-                    throw new RangeError("“length”超出范围。");
-                }
-
-                if (startIndex + length > this.length) {
-                    throw new RangeError("“startIndex”加“length”超出范围。");
-                }
-
-                let str = "";
-                for (let i = 0; i < length; i++) {
-                    str += this.#chars[startIndex + i];
-                }
-                return str;
-            });
-
-        return StringBuilder.prototype.toString.apply(this, params);
+        if (params.length === 0) {
+            return this.#rangeToString(0, this.#length);
+        }
+        if (params.length === 2 && typeof params[0] === "number" && typeof params[1] === "number") {
+            const startIndex = params[0];
+            const length = params[1];
+            if (!Number.isInteger(startIndex) || startIndex < 0) {
+                throw new RangeError("“startIndex”超出范围。");
+            }
+            if (!Number.isInteger(length) || length < 0) {
+                throw new RangeError("“length”超出范围。");
+            }
+            if (startIndex + length > this.length) {
+                throw new RangeError("“startIndex”加“length”超出范围。");
+            }
+            return this.#rangeToString(startIndex, length);
+        }
+        return StringBuilder.toStringOverload.apply(this, params);
     }
 }
