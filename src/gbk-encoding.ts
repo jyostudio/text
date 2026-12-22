@@ -1,8 +1,8 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { GBK_CHUNKS, GBK_OVERRIDES } from "./gbk-tables";
-import { DbcsTable, buildEncodeMap, buildSlots, decodeDbcs, encodeWithMap } from "./dbcs-codec";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import { GBK_CHUNKS, GBK_OVERRIDES } from "./gbk-tables.js";
+import { DbcsTable, buildEncodeMap, buildSlots, decodeDbcs, encodeWithMap } from "./dbcs-codec.js";
 
 const GBK_LEAD_MIN = 0x81;
 const GBK_LEAD_MAX = 0xFE;

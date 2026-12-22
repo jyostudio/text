@@ -1,5 +1,5 @@
-import Encoding from "./encoding";
-import type EncodingInfo from "./encoding-info";
+import Encoding from "./encoding.js";
+import type EncodingInfo from "./encoding-info.js";
 /**
  * 编码识别选项。
  */
@@ -8,6 +8,8 @@ export interface EncodingDetectOptions {
     limit?: number;
     /** 是否包含单字节代码页候选，默认为 true。 */
     includeSingleByte?: boolean;
+    /** 最低置信度过滤阈值（0 到 1），默认为 0（不过滤）。 */
+    minConfidence?: number;
 }
 /**
  * 编码识别结果。
@@ -69,4 +71,3 @@ export declare function detectEncoding(bytes: Uint8Array, options?: EncodingDete
  * @returns 候选识别结果列表。
  */
 export declare function detectEncodings(bytes: Uint8Array, options?: EncodingDetectOptions): EncodingDetectionResult[];
-//# sourceMappingURL=encoding-detector.d.ts.map

@@ -1,6 +1,6 @@
 import overload from "@jyostudio/overload";
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
 
 const ASCII_DECODE_TABLE = new Uint16Array(256);
 for (let i = 0; i < 256; i++) {
@@ -306,8 +306,8 @@ export default class ASCIIEncoding extends Encoding {
     static {
         Encoding.registerEncoding(new EncodingInfo(
             ASCIIEncoding.#ASCII_CODEPAGE,
-            ASCIIEncoding.#NAME,
             ASCIIEncoding.#DISPLAY_NAME,
+            ASCIIEncoding.#NAME,
             ASCIIEncoding.#NAMES,
             new ASCIIEncoding()
         ));

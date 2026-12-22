@@ -1,4 +1,4 @@
-import Encoding from "./encoding";
+import Encoding from "./encoding.js";
 /**
  * 传统编码的底层编解码器。
  */
@@ -103,4 +103,3 @@ export default abstract class LegacyEncoding extends Encoding {
      */
     getString(bytes: Uint8Array, index: number, count: number): string;
 }
-//# sourceMappingURL=legacy-encoding.d.ts.map

@@ -1,4 +1,4 @@
-import LegacyEncoding from "./legacy-encoding";
+import LegacyEncoding from "./legacy-encoding.js";
 /**
  * 表示 Mac 日文编码。
  */
@@ -35,4 +35,3 @@ export declare class JohabEncoding extends LegacyEncoding {
 export declare class Big5EtenEncoding extends LegacyEncoding {
     constructor();
 }
-//# sourceMappingURL=legacy-multibyte-encodings.d.ts.map

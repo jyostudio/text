@@ -1,6 +1,6 @@
-import Encoding from "./encoding";
-import type EncodingInfo from "./encoding-info";
-import { SingleByteEncoding } from "./sbcs-encodings";
+import Encoding, { getEncodingRegistryVersion } from "./encoding.js";
+import type EncodingInfo from "./encoding-info.js";
+import { SingleByteEncoding } from "./sbcs-encodings.js";
 
 /**
  * 编码识别选项。
@@ -10,6 +10,8 @@ export interface EncodingDetectOptions {
     limit?: number;
     /** 是否包含单字节代码页候选，默认为 true。 */
     includeSingleByte?: boolean;
+    /** 最低置信度过滤阈值（0 到 1），默认为 0（不过滤）。 */
+    minConfidence?: number;
 }
 
 /**
@@ -75,10 +77,10 @@ const COMMON_CJK = new Set<number>([...SIMPLIFIED_SET, ...TRADITIONAL_SET]);
 const CYRILLIC_COMMON = new Set<number>(Array.from(RUSSIAN_COMMON, (ch) => ch.codePointAt(0) as number));
 const HANGUL_COMMON = new Set<number>(Array.from(HANGUL_COMMON_TEXT, (ch) => ch.codePointAt(0) as number));
 
-const JAPANESE_NAMES = new Set(["shift_jis", "euc-jp", "iso-2022-jp", "x-mac-japanese", "x-ebcdic-japanese", "x-ebcdic-japanese-latin", "x-ebcdic-japanese-us"]);
-const KOREAN_NAMES = new Set(["euc-kr", "johab", "iso-2022-kr", "x-mac-korean", "x-ebcdic-korean"]);
+const JAPANESE_NAMES = new Set(["shift_jis", "shift-jis-strict", "euc-jp", "euc-jp-0212", "iso-2022-jp", "csISO2022JP", "iso-2022-jp-so-si", "x-mac-japanese", "x-ebcdic-japanese", "x-ebcdic-japanese-latin", "x-ebcdic-japanese-us"]);
+const KOREAN_NAMES = new Set(["euc-kr", "euc-kr-strict", "x-cp20949", "johab", "iso-2022-kr", "x-mac-korean", "x-ebcdic-korean"]);
 const CHINESE_SIMPLIFIED_NAMES = new Set(["gb2312", "gbk", "gb18030", "hz-gb-2312", "x-cp50227", "x-mac-chinesesimp", "x-ebcdic-chinese-simplified", "x-ebcdic-chinese"]);
-const CHINESE_TRADITIONAL_NAMES = new Set(["big5", "x_Chinese-Eten", "euc-tw", "iso-2022-tw", "x-mac-chinesetrad", "x-Chinese_CNS", "x-ebcdic-chinese-traditional"]);
+const CHINESE_TRADITIONAL_NAMES = new Set(["big5", "big5-hkscs", "big5-classic", "x_Chinese-Eten", "euc-tw", "iso-2022-tw", "x-mac-chinesetrad", "x-Chinese_CNS", "x-ebcdic-chinese-traditional"]);
 const CYRILLIC_NAMES = new Set(["windows-1251", "koi8-r", "koi8-u", "iso-8859-5", "ibm866", "x-mac-cyrillic", "x-mac-ukrainian", "ibm855", "cp1025", "ibm1131", "ibm1124"]);
 const GREEK_NAMES = new Set(["windows-1253", "iso-8859-7", "x-mac-greek", "ibm869", "ibm875", "ibm423"]);
 const HEBREW_NAMES = new Set(["windows-1255", "iso-8859-8", "x-mac-hebrew", "ibm424", "ibm862"]);
@@ -88,7 +90,7 @@ const EBCDIC_DBCS_NAMES = new Set(["x-ebcdic-japanese", "x-ebcdic-korean", "x-eb
 
 const PRIORITY_NAMES = [
     "utf-8", "utf-16", "utf-32", "utf-7", "us-ascii",
-    "gb18030", "gbk", "gb2312", "big5", "shift_jis", "euc-jp", "euc-kr", "johab",
+    "gb18030", "gbk", "gb2312", "euc-cn", "big5", "big5-hkscs", "big5-classic", "shift_jis", "shift-jis-strict", "euc-jp", "euc-jp-0212", "euc-kr", "euc-kr-strict", "johab",
     "x-cp50227", "euc-tw", "hz-gb-2312", "iso-2022-jp", "iso-2022-kr", "x_Chinese-Eten",
     "x-mac-japanese", "x-mac-chinesetrad", "x-mac-chinesesimp", "x-mac-korean",
     "windows-1252", "iso-8859-1", "windows-1250", "windows-1251", "windows-1253", "windows-1254",
@@ -102,9 +104,11 @@ let uniqueCandidates: Candidate[] | null = null;
 let infoByCodePage: Map<number, EncodingInfo> | null = null;
 let candidateByCodePage: Map<number, Candidate> | null = null;
 let candidateByName: Map<string, Candidate> | null = null;
+let builtRegistryVersion = -1;
 
 function buildCandidates(): void {
-    if (uniqueCandidates !== null) {
+    const version = getEncodingRegistryVersion();
+    if (uniqueCandidates !== null && builtRegistryVersion === version) {
         return;
     }
     const list = Encoding.getEncodings();
@@ -120,6 +124,9 @@ function buildCandidates(): void {
         }
         infoMap.set(info.codePage, info);
         const encoding = info.getEncoding();
+        if (!encoding.isSupported) {
+            continue;
+        }
         const candidate: Candidate = { encoding, info };
         codePageCandidate.set(info.codePage, candidate);
         if (!nameCandidate.has(info.name)) {
@@ -139,6 +146,7 @@ function buildCandidates(): void {
     infoByCodePage = infoMap;
     candidateByCodePage = codePageCandidate;
     candidateByName = nameCandidate;
+    builtRegistryVersion = version;
 }
 
 function getCandidateByCodePage(codePage: number): Candidate | null {
@@ -212,12 +220,26 @@ function hasByte(bytes: Uint8Array, value: number): boolean {
     return false;
 }
 
-function hasStatefulMarker(bytes: Uint8Array): boolean {
-    for (let i = 0; i < bytes.length; i++) {
-        const b = bytes[i];
-        if (b === 0x1B || b === 0x0E || b === 0x0F) {
+function hasIso2022Designator(bytes: Uint8Array): boolean {
+    for (let i = 0; i + 2 < bytes.length; i++) {
+        if (bytes[i] !== 0x1B) {
+            continue;
+        }
+        const b1 = bytes[i + 1];
+        const b2 = bytes[i + 2];
+        if (b1 === 0x24 && (b2 === 0x40 || b2 === 0x42 || b2 === 0x28 || b2 === 0x29 || b2 === 0x2A || b2 === 0x2B)) {
             return true;
         }
+        if (b1 === 0x28 && (b2 === 0x42 || b2 === 0x4A || b2 === 0x49)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function hasHzMarker(bytes: Uint8Array): boolean {
+    for (let i = 0; i < bytes.length; i++) {
+        const b = bytes[i];
         if (b === 0x7E && i + 1 < bytes.length && (bytes[i + 1] === 0x7B || bytes[i + 1] === 0x7D)) {
             return true;
         }
@@ -226,17 +248,83 @@ function hasStatefulMarker(bytes: Uint8Array): boolean {
 }
 
 function hasUtf7Signature(bytes: Uint8Array): boolean {
-    for (let i = 0; i < bytes.length - 2; i++) {
+    for (let i = 0; i < bytes.length - 3; i++) {
         if (bytes[i] !== 0x2B) continue;
-        const next = bytes[i + 1];
-        const isBase64 = (next >= 0x41 && next <= 0x5A) || (next >= 0x61 && next <= 0x7A) || (next >= 0x30 && next <= 0x39) || next === 0x2B || next === 0x2F;
-        if (!isBase64) continue;
-        for (let j = i + 2; j < Math.min(bytes.length, i + 40); j++) {
-            if (bytes[j] === 0x2D) return true;
+        let j = i + 1;
+        let bits = 0;
+        let acc = 0;
+        const decoded: number[] = [];
+        let validBase64 = true;
+        let ended = false;
+        while (j < bytes.length && j <= i + 64) {
             const c = bytes[j];
-            const ok = (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || (c >= 0x30 && c <= 0x39) || c === 0x2B || c === 0x2F;
-            if (!ok) break;
+            if (c === 0x2D) {
+                ended = true;
+                break;
+            }
+            let value: number;
+            if (c >= 0x41 && c <= 0x5A) value = c - 0x41;
+            else if (c >= 0x61 && c <= 0x7A) value = 26 + (c - 0x61);
+            else if (c >= 0x30 && c <= 0x39) value = 52 + (c - 0x30);
+            else if (c === 0x2B) value = 62;
+            else if (c === 0x2F) value = 63;
+            else { validBase64 = false; break; }
+            acc = (acc << 6) | value;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                decoded.push((acc >> bits) & 0xFF);
+            }
+            j++;
         }
+        if (!validBase64 || !ended || j - (i + 1) < 2) {
+            continue;
+        }
+        if ((j - (i + 1)) % 4 === 1 || decoded.length < 2 || decoded.length % 2 !== 0) {
+            continue;
+        }
+        let plausible = true;
+        for (let k = 0; k < decoded.length; k += 2) {
+            const unit = (decoded[k] << 8) | decoded[k + 1];
+            if (unit >= 0xD800 && unit <= 0xDFFF) {
+                plausible = false;
+                break;
+            }
+        }
+        if (plausible) return true;
+    }
+    return false;
+}
+
+function looksLikeUtf16Or32(bytes: Uint8Array): boolean {
+    const length = bytes.length;
+    if (length === 0) return false;
+    let hasZero = false;
+    for (let i = 0; i < length; i++) {
+        if (bytes[i] === 0) { hasZero = true; break; }
+    }
+    if (!hasZero) return false;
+
+    if (length % 4 === 0 && length >= 4) {
+        let groups = 0;
+        let le = 0;
+        let be = 0;
+        for (let i = 0; i < length; i += 4) {
+            groups++;
+            if (bytes[i + 1] === 0 && bytes[i + 2] === 0 && bytes[i + 3] === 0) le++;
+            if (bytes[i] === 0 && bytes[i + 1] === 0 && bytes[i + 2] === 0) be++;
+        }
+        if (Math.max(le, be) / groups >= 0.8) return true;
+    }
+    if (length % 2 === 0 && length >= 2) {
+        const pairs = length / 2;
+        let le = 0;
+        let be = 0;
+        for (let i = 0; i < length; i += 2) {
+            if (bytes[i + 1] === 0 && bytes[i] !== 0) le++;
+            if (bytes[i] === 0 && bytes[i + 1] !== 0) be++;
+        }
+        if (Math.max(le, be) / pairs >= 0.8) return true;
     }
     return false;
 }
@@ -413,6 +501,7 @@ export default class EncodingDetector {
      */
     public static detectAll(bytes: Uint8Array, options: EncodingDetectOptions = {}): EncodingDetectionResult[] {
         const limit = options.limit !== undefined && options.limit > 0 ? Math.floor(options.limit) : 5;
+        const minConfidence = options.minConfidence !== undefined && options.minConfidence > 0 ? options.minConfidence : 0;
         const bytesArray = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes as ArrayLike<number>);
 
         // BOM 优先
@@ -446,30 +535,35 @@ export default class EncodingDetector {
         }
 
         // 纯可打印 ASCII（排除 UTF-16/32、有状态编码与 UTF-7 标记）
-        let plainAscii = true;
+        let hasNul = false;
+        let hasHighByte = false;
+        let allAsciiText = true;
         for (let i = 0; i < bytesArray.length; i++) {
             const b = bytesArray[i];
-            if (b >= 0x80 || b === 0 || (b < 0x20 && b !== 0x09 && b !== 0x0A && b !== 0x0C && b !== 0x0D && b !== 0x0B)) {
-                plainAscii = false;
-                break;
+            if (b === 0) hasNul = true;
+            if (b >= 0x80) hasHighByte = true;
+            if (b >= 0x80 || b === 0 || (b < 0x20 && b !== 0x09 && b !== 0x0A && b !== 0x0C && b !== 0x0D && b !== 0x0B && b !== 0x1B && b !== 0x0E && b !== 0x0F)) {
+                allAsciiText = false;
             }
         }
-        const statefulMarker = hasStatefulMarker(bytesArray) || hasUtf7Signature(bytesArray);
-        if (plainAscii && !statefulMarker) {
+        const utf7Signature = hasUtf7Signature(bytesArray);
+        const strictStateful = hasIso2022Designator(bytesArray) || hasHzMarker(bytesArray) || utf7Signature;
+        if (allAsciiText && !hasNul && !strictStateful) {
             const utf8Candidate = getCandidateByCodePage(65001);
             const asciiCandidate = getCandidateByCodePage(20127);
             const list: EncodingDetectionResult[] = [];
             if (utf8Candidate) list.push(makeResult(utf8Candidate, bytesArray.length === 0 ? 0.5 : 0.8));
             if (asciiCandidate) list.push(makeResult(asciiCandidate, bytesArray.length === 0 ? 0.5 : 0.75));
             list.sort((a, b) => b.confidence - a.confidence);
-            return list.slice(0, limit);
+            return list.filter((item) => item.confidence >= minConfidence).slice(0, limit);
         }
 
-        // 合法 UTF-8 优先
-        if (!statefulMarker && !hasByte(bytesArray, 0) && isValidUtf8(bytesArray)) {
-            const utf8Candidate = getCandidateByName("utf-8");
+        // 含非 ASCII 字节的合法 UTF-8 具有自校验性，优先于其他多字节/单字节编码；
+        // ESC/SO/SI 或 "+...-" 等普通文本片段不再排除 UTF-8。
+        if (hasHighByte && isValidUtf8(bytesArray) && !looksLikeUtf16Or32(bytesArray)) {
+            const utf8Candidate = getCandidateByCodePage(65001) ?? getCandidateByName("utf-8");
             if (utf8Candidate) {
-                return [makeResult(utf8Candidate, 0.99)].slice(0, limit);
+                return [makeResult(utf8Candidate, 0.99)].filter((item) => item.confidence >= minConfidence).slice(0, limit);
             }
         }
 
@@ -483,8 +577,8 @@ export default class EncodingDetector {
         const results: EncodingDetectionResult[] = [];
         for (const candidate of candidates) {
             const name = candidate.encoding.webName || candidate.info.name;
-            if (name === "utf-8" || name === "us-ascii") continue;
-            if (name === "utf-7" && !hasPlus) continue;
+            if (!candidate.encoding.isSupported) continue;
+            if (name === "utf-7" && !utf7Signature) continue;
             if (name === "utf-16" && !evenLength) continue;
             if (name === "utf-32" && !multipleOfFour) continue;
             if (EBCDIC_DBCS_NAMES.has(name) && !hasShift) continue;
@@ -497,12 +591,14 @@ export default class EncodingDetector {
             }
             if (text.length === 0) continue;
             const stats = analyze(text);
-            const score = scoreEncoding(candidate, stats, text);
+            let score = scoreEncoding(candidate, stats, text);
+            if (name === "utf-7") score += 30;
             const confidence = Math.max(0.01, Math.min(0.99, score / 140));
             results.push(makeResult(candidate, confidence));
         }
-        sortResults(results);
-        return results.slice(0, limit);
+        const filtered = minConfidence > 0 ? results.filter((result) => result.confidence >= minConfidence) : results;
+        sortResults(filtered);
+        return filtered.slice(0, limit);
     }
 
     /**

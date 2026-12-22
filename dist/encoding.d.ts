@@ -1,5 +1,10 @@
 import { ReadOnlyList } from "@jyostudio/list";
-import EncodingInfo from "./encoding-info";
+import EncodingInfo from "./encoding-info.js";
+/**
+ * [内部]获取当前编码注册表版本号。
+ * @returns 注册表版本号。
+ */
+export declare function getEncodingRegistryVersion(): number;
 /**
  * 表示字符编码。
  */
@@ -74,6 +79,11 @@ export default abstract class Encoding {
      * @returns 如果当前 Encoding 为只读，则为 true；否则为 false。 默认值为 true。
      */
     get isReadOnly(): boolean;
+    /**
+     * 在派生类中重写时，获取一个值，该值指示当前编码是否在本库中真实实现（而非明确不支持的占位）。
+     * @returns 如果当前编码受支持，则为 true；否则为 false。
+     */
+    get isSupported(): boolean;
     /**
      * 在派生类中重写时，获取一个值，该值指示当前的编码是否使用单字节码位。
      * @returns 如果当前 Encoding 使用单字节码位，则为 true；否则为 false。
@@ -193,4 +203,3 @@ export default abstract class Encoding {
      */
     abstract getString(bytes: Uint8Array, index: number, count: number): string;
 }
-//# sourceMappingURL=encoding.d.ts.map

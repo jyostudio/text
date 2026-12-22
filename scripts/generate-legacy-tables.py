@@ -171,6 +171,7 @@ def gen_euc_tw(lines):
 def gen_ebcdic_dbcs(lines):
     specs = [
         ("EBCDIC_930", "ibm-930_P120-1999"),
+        ("EBCDIC_931", "ibm-931"),
         ("EBCDIC_933", "ibm-933_P110-1995"),
         ("EBCDIC_935", "ibm-935_P110-1999"),
         ("EBCDIC_937", "ibm-937_P110-1999"),

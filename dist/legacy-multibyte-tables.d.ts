@@ -25,6 +25,9 @@ export declare const EUC_TW_EXTRAS: [number, string][];
 export declare const EBCDIC_930_SINGLE: (string | null)[];
 export declare const EBCDIC_930_CHUNKS: (string | number)[][];
 export declare const EBCDIC_930_EXTRAS: [number, string][];
+export declare const EBCDIC_931_SINGLE: (string | null)[];
+export declare const EBCDIC_931_CHUNKS: (string | number)[][];
+export declare const EBCDIC_931_EXTRAS: [number, string][];
 export declare const EBCDIC_933_SINGLE: (string | null)[];
 export declare const EBCDIC_933_CHUNKS: (string | number)[][];
 export declare const EBCDIC_933_EXTRAS: [number, string][];
@@ -37,4 +40,3 @@ export declare const EBCDIC_937_EXTRAS: [number, string][];
 export declare const EBCDIC_939_SINGLE: (string | null)[];
 export declare const EBCDIC_939_CHUNKS: (string | number)[][];
 export declare const EBCDIC_939_EXTRAS: [number, string][];
-//# sourceMappingURL=legacy-multibyte-tables.d.ts.map

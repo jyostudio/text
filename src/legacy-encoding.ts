@@ -1,4 +1,4 @@
-import Encoding from "./encoding";
+import Encoding from "./encoding.js";
 
 /**
  * 传统编码的底层编解码器。

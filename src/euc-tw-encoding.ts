@@ -1,8 +1,9 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { EUC_TW_CHUNKS, EUC_TW_EXTRAS } from "./legacy-multibyte-tables";
-import { appendUnits, buildSlots } from "./dbcs-codec";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import UnsupportedEncoding from "./unsupported-encoding.js";
+import { EUC_TW_CHUNKS, EUC_TW_EXTRAS } from "./legacy-multibyte-tables.js";
+import { appendUnits, buildSlots } from "./dbcs-codec.js";
 
 const PLANE_CELLS = 94 * 94;
 const PLANES = 16;
@@ -151,6 +152,12 @@ export default class EUCTWEncoding extends LegacyEncoding {
     static {
         const encoding = new EUCTWEncoding();
         Encoding.registerEncoding(new EncodingInfo(EUCTWEncoding.#CODEPAGE, EUCTWEncoding.#DISPLAY_NAME, EUCTWEncoding.#NAME, EUCTWEncoding.#NAMES, encoding));
-        Encoding.registerEncoding(new EncodingInfo(20000, "Chinese Traditional (CNS)", "x-Chinese_CNS", ["x-Chinese_CNS", "x-chinese-cns", "cns", "20000"], encoding));
+        Encoding.registerEncoding(new EncodingInfo(
+            20000,
+            "Chinese Traditional (CNS)",
+            "x-Chinese_CNS",
+            ["x-Chinese_CNS", "x-chinese-cns", "cns", "20000"],
+            new UnsupportedEncoding(20000, "Chinese Traditional (CNS)", "x-Chinese_CNS")
+        ));
     }
 }

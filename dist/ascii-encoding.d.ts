@@ -1,4 +1,4 @@
-import Encoding from "./encoding";
+import Encoding from "./encoding.js";
 /**
  * 表示 Unicode 字符的 ASCII 字符编码。
  */
@@ -140,4 +140,3 @@ export default class ASCIIEncoding extends Encoding {
      */
     getString(bytes: Uint8Array, index: number, count: number): string;
 }
-//# sourceMappingURL=ascii-encoding.d.ts.map

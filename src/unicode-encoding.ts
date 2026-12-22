@@ -1,6 +1,6 @@
 import overload from "@jyostudio/overload";
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
 
 const nativeDecoderLE = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-16le", { ignoreBOM: true }) : null;
 const nativeDecoderBE = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-16be", { ignoreBOM: true }) : null;
@@ -221,7 +221,7 @@ export default class UnicodeEncoding extends Encoding {
      * @returns 与 IANA 注册的编码的名称。
      */
     public override get webName(): string {
-        return UnicodeEncoding.#NAME;
+        return this.#bigEndian ? "utf-16BE" : UnicodeEncoding.#NAME;
     }
 
     /**
@@ -433,7 +433,7 @@ export default class UnicodeEncoding extends Encoding {
         Encoding.registerEncoding(new EncodingInfo(
             1201,
             UnicodeEncoding.#DISPLAY_NAME,
-            UnicodeEncoding.#NAME,
+            "utf-16BE",
             UnicodeEncoding.#NAMES.concat(["utf16be", "utf16-be", "utf16_be", "utf-16be", "utf-16-be", "utf_16_be", "utf-16_be", "utf_16-be"]),
             new UnicodeEncoding(true, true)
         ));

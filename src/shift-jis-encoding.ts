@@ -1,12 +1,17 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { CP932_CHUNKS, CP932_OVERRIDES, CP932_SINGLE_CHUNKS } from "./shift-jis-tables";
-import { DbcsTable, buildEncodeMap, buildSlots, decodeDbcs, encodeWithMap } from "./dbcs-codec";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import {
+    CP932_CHUNKS,
+    CP932_OVERRIDES,
+    CP932_SINGLE_CHUNKS,
+    SHIFT_JIS_CHUNKS,
+    SHIFT_JIS_OVERRIDES,
+    SHIFT_JIS_SINGLE_CHUNKS
+} from "./shift-jis-tables.js";
+import { DbcsTable, buildEncodeMap, buildSlots, decodeDbcs, encodeWithMap } from "./dbcs-codec.js";
 
 const CP932_COLUMNS = 188;
-
-let cachedCodec: LegacyCodec | null = null;
 
 /**
  * 将 CP932 首字节转换为行号。
@@ -52,16 +57,19 @@ function cp932PackIndex(index: number): number {
 }
 
 /**
- * 获取 Shift_JIS / CP932 编解码器。
+ * 创建 Shift_JIS 家族编解码器。
+ * @param singleChunks 单字节映射块。
+ * @param chunks 双字节映射块。
+ * @param overrides 优先编码映射。
  * @returns 编解码器。
  */
-function getShiftJISCodec(): LegacyCodec {
-    if (cachedCodec !== null) {
-        return cachedCodec;
-    }
-
-    const single = buildSlots(CP932_SINGLE_CHUNKS, 256);
-    const slots = buildSlots(CP932_CHUNKS, 60 * CP932_COLUMNS);
+function createShiftJISCodec(
+    singleChunks: (string | number)[][],
+    chunks: (string | number)[][],
+    overrides: [string, number][]
+): LegacyCodec {
+    const single = buildSlots(singleChunks, 256);
+    const slots = buildSlots(chunks, 60 * CP932_COLUMNS);
     const table: DbcsTable = {
         single,
         slots,
@@ -71,7 +79,7 @@ function getShiftJISCodec(): LegacyCodec {
     };
     let encodeMap: Map<string, number> | null = null;
 
-    cachedCodec = {
+    return {
         encode(text: string): Uint8Array {
             if (encodeMap === null) {
                 const initial = new Map<string, number>();
@@ -81,7 +89,7 @@ function getShiftJISCodec(): LegacyCodec {
                         initial.set(value, i);
                     }
                 }
-                encodeMap = buildEncodeMap(slots, cp932PackIndex, CP932_OVERRIDES, initial);
+                encodeMap = buildEncodeMap(slots, cp932PackIndex, overrides, initial);
             }
             return encodeWithMap(text, encodeMap, 2);
         },
@@ -89,17 +97,24 @@ function getShiftJISCodec(): LegacyCodec {
             return decodeDbcs(bytes, start, count, table);
         }
     };
-    return cachedCodec;
 }
 
+function memo(factory: () => LegacyCodec): () => LegacyCodec {
+    let cached: LegacyCodec | null = null;
+    return () => cached ??= factory();
+}
+
+const cp932Codec = memo(() => createShiftJISCodec(CP932_SINGLE_CHUNKS, CP932_CHUNKS, CP932_OVERRIDES));
+const strictShiftJISCodec = memo(() => createShiftJISCodec(SHIFT_JIS_SINGLE_CHUNKS, SHIFT_JIS_CHUNKS, SHIFT_JIS_OVERRIDES));
+
 /**
- * 表示日文 Shift_JIS / CP932 字符编码。
+ * 表示 Microsoft CP932 映射的日文 Shift_JIS 编码（.NET 代码页 932）。
  */
-export default class ShiftJISEncoding extends LegacyEncoding {
-    static #CODEPAGE = 932;
-    static #NAME = "shift_jis";
-    static #DISPLAY_NAME = "Japanese (Shift-JIS)";
-    static #NAMES = [
+export class CP932Encoding extends LegacyEncoding {
+    static readonly #CODEPAGE = 932;
+    static readonly #NAME = "shift_jis";
+    static readonly #DISPLAY_NAME = "Japanese (Shift-JIS)";
+    static readonly #NAMES = [
         "shift_jis",
         "shift-jis",
         "shiftjis",
@@ -115,21 +130,66 @@ export default class ShiftJISEncoding extends LegacyEncoding {
     ];
 
     public constructor() {
-        super(
-            getShiftJISCodec(),
-            ShiftJISEncoding.#CODEPAGE,
-            ShiftJISEncoding.#DISPLAY_NAME,
-            ShiftJISEncoding.#NAME
-        );
+        super(cp932Codec(), CP932Encoding.#CODEPAGE, CP932Encoding.#DISPLAY_NAME, CP932Encoding.#NAME);
+    }
+
+    /** 获取默认 CP932 兼容元数据（供子类注册使用）。 */
+    public static get codePage(): number {
+        return CP932Encoding.#CODEPAGE;
+    }
+
+    /** 获取默认 CP932 显示名称。 */
+    public static get displayName(): string {
+        return CP932Encoding.#DISPLAY_NAME;
+    }
+
+    /** 获取默认 CP932 Web 名称。 */
+    public static get webName(): string {
+        return CP932Encoding.#NAME;
+    }
+
+    /** 获取默认 CP932 别名列表。 */
+    public static get names(): string[] {
+        return CP932Encoding.#NAMES.slice();
+    }
+}
+
+/**
+ * 表示日文 Shift_JIS / CP932 字符编码（.NET 代码页 932 对应 Microsoft CP932 映射）。
+ */
+export default class ShiftJISEncoding extends CP932Encoding {
+    static {
+        Encoding.registerEncoding(new EncodingInfo(
+            CP932Encoding.codePage,
+            CP932Encoding.displayName,
+            CP932Encoding.webName,
+            CP932Encoding.names,
+            new ShiftJISEncoding()
+        ));
+    }
+}
+
+/**
+ * 表示严格 JIS X 0208 的 Shift_JIS（Python shift_jis 表，不含 CP932 扩展）字符编码。
+ * 使用扩展代码页标识符 953，以便与 .NET 代码页 932（CP932）区分。
+ */
+export class StrictShiftJISEncoding extends LegacyEncoding {
+    static readonly #CODEPAGE = 953;
+    static readonly #NAME = "shift-jis-strict";
+    static readonly #DISPLAY_NAME = "Japanese (Shift_JIS, strict JIS X 0208)";
+    static readonly #NAMES = ["shift-jis-strict", "shift_jis_strict", "x-shift-jis-strict", "953"];
+
+    public constructor() {
+        super(strictShiftJISCodec(), StrictShiftJISEncoding.#CODEPAGE, StrictShiftJISEncoding.#DISPLAY_NAME, StrictShiftJISEncoding.#NAME);
     }
 
     static {
         Encoding.registerEncoding(new EncodingInfo(
-            ShiftJISEncoding.#CODEPAGE,
-            ShiftJISEncoding.#DISPLAY_NAME,
-            ShiftJISEncoding.#NAME,
-            ShiftJISEncoding.#NAMES,
-            new ShiftJISEncoding()
+            StrictShiftJISEncoding.#CODEPAGE,
+            StrictShiftJISEncoding.#DISPLAY_NAME,
+            StrictShiftJISEncoding.#NAME,
+            StrictShiftJISEncoding.#NAMES,
+            new StrictShiftJISEncoding()
         ));
     }
 }

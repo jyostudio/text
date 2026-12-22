@@ -15,10 +15,24 @@ import {
     GBKEncoding,
     GB2312Encoding,
     Big5Encoding,
+    Big5HKSCSEncoding,
+    Big5ClassicEncoding,
     ShiftJISEncoding,
+    CP932Encoding,
+    StrictShiftJISEncoding,
     EUCJPEncoding,
+    EUCJP0212Encoding,
     ISO2022JPEncoding,
+    ISO2022JPKanaEncoding,
+    ISO2022JPSOSIEncoding,
     EUCKREncoding,
+    StrictEUCKREncoding,
+    WansungEncoding,
+    EUCCNEncoding,
+    Big5EtenEncoding,
+    EBCDIC931Encoding,
+    UnsupportedEncoding,
+    UnsupportedEncodingError,
     HZGB2312Encoding,
     ISO2022KREncoding,
     SingleByteEncoding,
@@ -190,6 +204,9 @@ test("BOM 前导码与注册表查询", () => {
     assert.equal(Encoding.getEncoding("UTF-8").webName, "utf-8");
     assert.equal(Encoding.getEncoding("UTF_8").webName, "utf-8");
     assert.equal(Encoding.getEncoding(65001).webName, "utf-8");
+    assert.equal(Encoding.getEncoding(0), Encoding.getEncoding("utf-8"));
+    assert.equal(Encoding.getEncoding(0).codePage, 65001);
+    assert.equal(Encoding.getEncoding("utf-8").codePage, 65001);
     assert.equal(Encoding.getEncoding(1200).codePage, 1200);
     assert.equal(Encoding.getEncoding(1201).codePage, 1201);
     assert.equal(Encoding.getEncoding(12000).codePage, 12000);
@@ -416,12 +433,21 @@ test("CJK 传统编码（GB18030/GBK/GB2312/Big5/Shift_JIS/EUC-JP/ISO-2022-JP/EU
     assert.ok(Encoding.getEncoding(20936) instanceof GB2312Encoding);
     assert.ok(Encoding.getEncoding(936) instanceof GBKEncoding);
     assert.ok(Encoding.getEncoding("cp936") instanceof GBKEncoding);
-    assert.ok(Encoding.getEncoding("big5-hkscs") instanceof Big5Encoding);
+    assert.ok(Encoding.getEncoding("big5") instanceof Big5Encoding);
     assert.ok(Encoding.getEncoding("cp950") instanceof Big5Encoding);
+    assert.ok(Encoding.getEncoding("big5-hkscs") instanceof Big5HKSCSEncoding);
+    assert.ok(Encoding.getEncoding("big5-classic") instanceof Big5ClassicEncoding);
     assert.ok(Encoding.getEncoding("shift-jis") instanceof ShiftJISEncoding);
-    assert.ok(Encoding.getEncoding("cp932") instanceof ShiftJISEncoding);
+    assert.ok(Encoding.getEncoding("cp932") instanceof CP932Encoding);
+    assert.ok(Encoding.getEncoding("shift-jis-strict") instanceof StrictShiftJISEncoding);
     assert.ok(Encoding.getEncoding("euc-kr") instanceof EUCKREncoding);
     assert.ok(Encoding.getEncoding("cp949") instanceof EUCKREncoding);
+    assert.ok(Encoding.getEncoding("euc-kr-strict") instanceof StrictEUCKREncoding);
+    assert.ok(Encoding.getEncoding("x-cp20949") instanceof WansungEncoding);
+    assert.ok(Encoding.getEncoding("euc-cn") instanceof EUCCNEncoding);
+    assert.ok(Encoding.getEncoding("euc-jp-0212") instanceof EUCJP0212Encoding);
+    assert.ok(Encoding.getEncoding("csISO2022JP") instanceof ISO2022JPKanaEncoding);
+    assert.ok(Encoding.getEncoding("iso-2022-jp-so-si") instanceof ISO2022JPSOSIEncoding);
     assert.ok(Encoding.getEncoding("iso2022jp") instanceof ISO2022JPEncoding);
     assert.ok(Encoding.getEncoding("gb18030") instanceof GB18030Encoding);
 });
@@ -560,19 +586,53 @@ test("单字节代码页（Windows/DOS/ISO-8859/KOI8/Mac）", () => {
         assert.equal(enc.getString(enc.getBytes("HELLO")), "HELLO", String(cp));
     }
     assert.equal(Encoding.getEncoding(708).webName, "asmo-708");
+    assert.equal(Encoding.getEncoding(708).codePage, 708);
     assert.equal(Encoding.getEncoding(28601).webName, "iso-8859-11");
-    assert.equal(Encoding.getEncoding(38598), Encoding.getEncoding("iso-8859-8"));
+    assert.equal(Encoding.getEncoding(28601).codePage, 28601);
+    // ASMO-708 与 ISO-8859-6 使用独立实例与独立登记（映射表按 iconv/Python 对照一致）
+    const asmo = Encoding.getEncoding(708);
+    const iso88596 = Encoding.getEncoding(28596);
+    assert.notEqual(asmo, iso88596);
+    assert.equal(iso88596.codePage, 28596);
+    assert.equal(hex(iso88596.getBytes("مرحبا")), "e5 d1 cd c8 c7");
+    assert.equal(hex(asmo.getBytes("مرحبا")), "e5 d1 cd c8 c7");
+
+    // ISO-8859-8-I 与 ISO-8859-8 映射相同，但为独立实例且保留自己的代码页/名称
+    const logicalHebrew = Encoding.getEncoding(38598);
+    assert.notEqual(logicalHebrew, Encoding.getEncoding("iso-8859-8"));
+    assert.equal(logicalHebrew.codePage, 38598);
+    assert.equal(logicalHebrew.webName, "iso-8859-8-i");
+    assert.equal(logicalHebrew.getString(Encoding.getEncoding("iso-8859-8").getBytes("שלום")), "שלום");
+
+    // 单字节参考向量（与 Python 标准库对照）
+    assert.equal(hex(Encoding.getEncoding(1251).getBytes("Привет")), "cf f0 e8 e2 e5 f2");
+    assert.equal(hex(Encoding.getEncoding("koi8-r").getBytes("Привет")), "f0 d2 c9 d7 c5 d4");
+    assert.equal(hex(Encoding.getEncoding("iso-8859-2").getBytes("Žluťoučký")), "ae 6c 75 bb 6f 75 e8 6b fd");
+
+    // T.61 / ISO-6937 / Europa 3 不再退化为 Latin-1：明确不支持
+    for (const cp of [20261, 20269, 29001]) {
+        const unsupported = Encoding.getEncoding(cp);
+        assert.ok(unsupported instanceof UnsupportedEncoding, String(cp));
+        assert.equal(unsupported.isSupported, false, String(cp));
+        assert.equal(unsupported.codePage, cp, String(cp));
+        assert.throws(() => unsupported.getBytes("abc"), UnsupportedEncodingError, String(cp));
+        assert.throws(() => unsupported.getString(new Uint8Array([0x41])), /NotSupportedError|未被支持/, String(cp));
+    }
+
     assert.equal(Encoding.getEncoding(10004).webName, "x-mac-arabic");
     assert.equal(Encoding.getEncoding(10005).webName, "x-mac-hebrew");
     assert.equal(Encoding.getEncoding(10017).webName, "x-mac-ukrainian");
     assert.equal(Encoding.getEncoding(10021).webName, "x-mac-thai");
 
-    // .NET 中同一编码体系的额外代码页别名
-    assert.equal(Encoding.getEncoding(20932).webName, "euc-jp");
-    assert.equal(Encoding.getEncoding(51949).webName, "euc-kr");
-    assert.equal(Encoding.getEncoding(51936).webName, "gb2312");
-    assert.equal(Encoding.getEncoding(50221).webName, "iso-2022-jp");
-    assert.equal(Encoding.getEncoding(50222).webName, "iso-2022-jp");
+    // 原 154 个官方代码页中语义不同的代码页现在拥有独立的实例、代码页与 webName
+    assert.equal(Encoding.getEncoding(20932).webName, "euc-jp-0212");
+    assert.equal(Encoding.getEncoding(51949).webName, "euc-kr-strict");
+    assert.equal(Encoding.getEncoding(51936).webName, "euc-cn");
+    assert.equal(Encoding.getEncoding(50221).webName, "csISO2022JP");
+    assert.equal(Encoding.getEncoding(50222).webName, "iso-2022-jp-so-si");
+    assert.equal(Encoding.getEncoding(51949).codePage, 51949);
+    assert.equal(Encoding.getEncoding(51936).codePage, 51936);
+    assert.equal(Encoding.getEncoding(20932).codePage, 20932);
 
     for (const [webName, enc] of Object.entries(SINGLE_BYTE_INSTANCES)) {
         const all = new Uint8Array(256);
@@ -592,23 +652,84 @@ test("单字节代码页（Windows/DOS/ISO-8859/KOI8/Mac）", () => {
     }
 });
 
-test("全部 .NET 官方代码页标识符均可解析", () => {
-    const codePages = [
+test("全部 154 个 .NET 官方代码页标识符与扩展代码页均可解析且元数据一致", () => {
+    const officialCodePages = [
         37, 437, 500, 708, 720, 737, 775, 850, 852, 855, 857, 858, 860, 861, 862, 863, 864, 865, 866, 869, 870, 874, 875,
         932, 936, 949, 950, 1026, 1047, 1140, 1141, 1142, 1143, 1144, 1145, 1146, 1147, 1148, 1149,
         1200, 1201, 1250, 1251, 1252, 1253, 1254, 1255, 1256, 1257, 1258, 1361,
         10000, 10001, 10002, 10003, 10004, 10005, 10006, 10007, 10008, 10010, 10017, 10021, 10029, 10079, 10081, 10082,
         12000, 12001, 20000, 20001, 20002, 20003, 20004, 20005, 20105, 20106, 20107, 20108, 20127, 20261, 20269,
-        20273, 20277, 20278, 20280, 20284, 20285, 20290, 20297, 20420, 20423, 20424, 20833, 20838, 20866, 20871,
+        20273, 20277, 20278, 20280, 20284, 20285, 20290, 20297, 20418, 20420, 20423, 20424, 20833, 20838, 20866, 20871,
         20880, 20905, 20924, 20932, 20936, 20949, 21025, 21866, 28591, 28592, 28593, 28594, 28595, 28596, 28597,
-        28598, 28599, 28603, 28605, 29001, 38598, 50220, 50221, 50222, 50225, 50227, 50229, 50930, 50931, 50933,
+        28598, 28599, 28600, 28601, 28603, 28604, 28605, 28606, 29001, 38598, 50220, 50221, 50222, 50225, 50227, 50229, 50930, 50931, 50933,
         50935, 50936, 50937, 50939, 51932, 51936, 51949, 51950, 52936, 54936, 57002, 57003, 57004, 57005, 57006,
         57007, 57008, 57009, 57010, 57011, 65000, 65001
     ];
-    assert.equal(codePages.length, 149);
-    for (const codePage of codePages) {
+    assert.equal(officialCodePages.length, 154);
+    assert.equal(new Set(officialCodePages).size, 154);
+    for (const codePage of officialCodePages) {
         assert.ok(Encoding.getEncoding(codePage), `code page ${codePage}`);
     }
+
+    const extensionCodePages = [951, 952, 953];
+    const registered = [];
+    const all = Encoding.getEncodings();
+    for (let i = 0; i < all.length; i++) registered.push(all[i]);
+    const registeredCodePages = registered.map((info) => info.codePage);
+    assert.equal(registered.length, 157);
+    assert.equal(new Set(registeredCodePages).size, 157);
+    for (const codePage of extensionCodePages) {
+        assert.ok(registeredCodePages.includes(codePage), `extension code page ${codePage}`);
+        assert.ok(Encoding.getEncoding(codePage), `extension code page ${codePage}`);
+    }
+
+    const unsupportedCodePages = registered
+        .filter((info) => !info.getEncoding().isSupported)
+        .map((info) => info.codePage)
+        .sort((a, b) => a - b);
+    assert.deepEqual(unsupportedCodePages, [20000, 20001, 20003, 20004, 20005, 20261, 20269, 20833, 29001, 50229, 50936]);
+    assert.equal(registered.filter((info) => info.getEncoding().isSupported).length, 146);
+
+    // 每个登记项拥有独立实例且 codePage/webName 与登记一致；按 webName（不区分大小写）可查到自身
+    assert.equal(new Set(registered.map((info) => info.getEncoding())).size, 157);
+    for (const info of registered) {
+        const encoding = info.getEncoding();
+        assert.equal(encoding.codePage, info.codePage, `codePage ${info.codePage}`);
+        assert.equal(encoding.webName, info.name, `webName ${info.codePage}`);
+        assert.equal(Encoding.getEncoding(info.codePage), encoding, `getEncoding(${info.codePage})`);
+        const byName = Encoding.getEncoding(encoding.webName);
+        assert.equal(byName.codePage, info.codePage, `getEncoding(${JSON.stringify(encoding.webName)})`);
+    }
+
+    // 大小写混合的别名也能解析（原 x_Chinese-Eten / x-Chinese_CNS 回归）
+    assert.equal(Encoding.getEncoding("x_Chinese-Eten").codePage, 20002);
+    assert.equal(Encoding.getEncoding("x_chinese-eten").codePage, 20002);
+    assert.equal(Encoding.getEncoding("X_CHINESE-ETEN").codePage, 20002);
+    assert.equal(Encoding.getEncoding("x-Chinese_CNS").codePage, 20000);
+    assert.equal(Encoding.getEncoding("x-chinese-cns").codePage, 20000);
+    assert.equal(Encoding.getEncoding("x-ebcdic-koreanextended").codePage, 20833);
+    assert.equal(Encoding.getEncoding("x-ebcdic-japanese-us").codePage, 50931);
+});
+
+test("EncodingInfo.names 不暴露内部可变数组", () => {
+    const encodings = Encoding.getEncodings();
+    const info = encodings[0];
+    const before = info.names.slice();
+    const leaked = info.names;
+    leaked.push("mutated-alias");
+    assert.deepEqual(info.names, before);
+    assert.equal(info.names.includes("mutated-alias"), false);
+    assert.throws(() => Encoding.getEncoding("mutated-alias"), /未找到编码/);
+    // 修改每次返回的数组不影响后续读取
+    const second = info.names;
+    second.splice(0, second.length);
+    assert.deepEqual(info.names, before);
+
+    const inputNames = ["x-mut-test", "x-mut-alias"];
+    const custom = new ASCIIEncoding();
+    const customInfo = new EncodingInfo(65401, "Mutation Test", "x-mut-test", inputNames, custom);
+    inputNames.push("x-mut-late");
+    assert.deepEqual(customInfo.names, ["x-mut-test", "x-mut-alias"]);
 });
 
 test("Mac CJK、Johab、EUC-TW、ISO-2022-CN 与 EBCDIC DBCS", () => {
@@ -635,19 +756,42 @@ test("Mac CJK、Johab、EUC-TW、ISO-2022-CN 与 EBCDIC DBCS", () => {
     const eucTW = Encoding.getEncoding(51950);
     assert.equal(eucTW.getString(new Uint8Array([0x8E, 0xAF, 0xA1, 0xA1])), "𠀂");
     assert.equal(hex(eucTW.getBytes("𠀂")), "8e af a1 a1");
-    assert.equal(Encoding.getEncoding(20000), eucTW);
+    // 20000 x-Chinese_CNS 缺权威映射，不再复用 EUC-TW 实例
+    assert.notEqual(Encoding.getEncoding(20000), eucTW);
+    assert.ok(Encoding.getEncoding(20000) instanceof UnsupportedEncoding);
+    assert.throws(() => Encoding.getEncoding(20000).getBytes("中文"), UnsupportedEncodingError);
 
     const cn = Encoding.getEncoding(50227);
     assert.equal(hex(cn.getBytes("中文")), "1b 24 29 41 0e 56 50 4e 44 0f");
     for (const text of ["中文", "繁體中文", "測試", "ABC", "Hello 中文 繁體中文"]) {
         assert.equal(cn.getString(cn.getBytes(text)), text);
     }
-    assert.ok(Encoding.getEncoding(50229));
+    // 50229 缺权威映射，明确不支持
+    assert.ok(Encoding.getEncoding(50229) instanceof UnsupportedEncoding);
+    assert.throws(() => Encoding.getEncoding(50229).getString(new Uint8Array([0x41])), UnsupportedEncodingError);
 
+    // EBCDIC DBCS：930/931/933/935/937/939 由 ICU 表独立实现；20833/50936 缺权威映射，明确不支持
+    for (const cp of [50930, 50931, 50933, 50935, 50937, 50939]) {
+        const enc = Encoding.getEncoding(cp);
+        assert.equal(enc.codePage, cp);
+        assert.equal(enc.isSupported, true);
+    }
     assert.equal(Encoding.getEncoding(50937).getString(Encoding.getEncoding(50937).getBytes("繁體中文")), "繁體中文");
-    assert.equal(Encoding.getEncoding(20833).getString(Encoding.getEncoding(20833).getBytes("한국어")), "한국어");
     assert.equal(Encoding.getEncoding(50931).getString(Encoding.getEncoding(50931).getBytes("日本語")), "日本語");
-    assert.equal(Encoding.getEncoding(50936).getString(Encoding.getEncoding(50936).getBytes("中文")), "中文");
+    assert.equal(hex(Encoding.getEncoding(50931).getBytes("日本語")), "0e 45 62 45 66 48 e7 0f");
+    for (const cp of [20833, 50936]) {
+        assert.ok(Encoding.getEncoding(cp) instanceof UnsupportedEncoding, String(cp));
+        assert.throws(() => Encoding.getEncoding(cp).getBytes("中文"), UnsupportedEncodingError, String(cp));
+    }
+
+    // Big5-Eten 是独立实例；20001/20003/20004/20005 不再伪别名到 Eten
+    assert.ok(Encoding.getEncoding(20002) instanceof Big5EtenEncoding);
+    for (const cp of [20001, 20003, 20004, 20005]) {
+        const enc = Encoding.getEncoding(cp);
+        assert.ok(enc instanceof UnsupportedEncoding, String(cp));
+        assert.notEqual(enc, Encoding.getEncoding(20002));
+        assert.throws(() => enc.getBytes("中文"), UnsupportedEncodingError, String(cp));
+    }
 });
 
 test("ISCII 全部脚本与 IA5 国家变体", () => {
@@ -691,11 +835,11 @@ test("编码识别：BOM、UTF、CJK、单字节与 EBCDIC", () => {
     expect("ascii", encoder.encode("Hello, world!"), "utf-8");
     expect("utf8-bom", new Uint8Array([0xEF, 0xBB, 0xBF, 0xE4, 0xB8, 0xAD]), "utf-8", 65001);
     expect("utf16le-bom", new Uint8Array([0xFF, 0xFE, 0x6C, 0x00, 0x6C, 0x00]), "utf-16", 1200);
-    expect("utf16be-bom", new Uint8Array([0xFE, 0xFF, 0x00, 0x6C, 0x00, 0x6C]), "utf-16", 1201);
+    expect("utf16be-bom", new Uint8Array([0xFE, 0xFF, 0x00, 0x6C, 0x00, 0x6C]), "utf-16BE", 1201);
     expect("utf16le", new Uint8Array([0x48, 0x00, 0x65, 0x00, 0x6C, 0x00, 0x6C, 0x00, 0x6F, 0x00]), "utf-16", 1200);
-    expect("utf16be", new Uint8Array([0x00, 0x48, 0x00, 0x65, 0x00, 0x6C, 0x00, 0x6C, 0x00, 0x6F]), "utf-16", 1201);
+    expect("utf16be", new Uint8Array([0x00, 0x48, 0x00, 0x65, 0x00, 0x6C, 0x00, 0x6C, 0x00, 0x6F]), "utf-16BE", 1201);
     expect("utf32le", new Uint8Array([0x48, 0x00, 0x00, 0x00, 0x69, 0x00, 0x00, 0x00]), "utf-32", 12000);
-    expect("utf32be", new Uint8Array([0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x69]), "utf-32", 12001);
+    expect("utf32be", new Uint8Array([0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x69]), "utf-32BE", 12001);
     expect("utf32le-bom", new Uint8Array([0xFF, 0xFE, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00]), "utf-32", 12000);
 
     const byEncoding = (codePage, text) => Encoding.getEncoding(codePage).getBytes(text);
@@ -740,4 +884,162 @@ test("编码识别：BOM、UTF、CJK、单字节与 EBCDIC", () => {
     const result = detectEncoding(invalidUtf8);
     assert.deepEqual(Array.from(invalidUtf8), snapshot);
     assert.equal(result.encoding.getString(invalidUtf8), "你好");
+});
+
+
+test("编码识别回归：ESC/NUL UTF-8、C++-style、UTF-7 收紧与最低置信度", () => {
+    const encoder = new TextEncoder();
+    // 审计复现：C++-style 不能因 "+...-" 被误判为 windows-1252
+    let r = detectEncoding(encoder.encode("C++-style"));
+    assert.equal(r.webName, "utf-8");
+    assert.equal(r.codePage, 65001);
+    // 含 ESC 的合法 UTF-8（ANSI 转义/控制字节）不能被判为 ibm037
+    r = detectEncoding(encoder.encode("\x1b你好，世界"));
+    assert.equal(r.webName, "utf-8");
+    assert.equal(r.codePage, 65001);
+    // 含 NUL 的合法 UTF-8 不能被判为 ibm037
+    r = detectEncoding(encoder.encode("\u0000你好\u0000世界"));
+    assert.equal(r.webName, "utf-8");
+    assert.equal(r.codePage, 65001);
+    // 真正的 ISO-2022-JP / HZ 仍能识别
+    const iso2022jp = new ISO2022JPEncoding().getBytes("日本語テスト");
+    assert.equal(detectEncoding(iso2022jp).webName, "iso-2022-jp");
+    const hz = new HZGB2312Encoding().getBytes("中文测试");
+    assert.equal(detectEncoding(hz).webName, "hz-gb-2312");
+    // UTF-7 签名收紧：普通含加号文本仍走 UTF-8/ASCII；真正 UTF-7 仍可识别
+    assert.equal(detectEncoding(encoder.encode("a+b-c is not utf-7")).webName, "utf-8");
+    const utf7Bytes = new UTF7Encoding().getBytes("Hi 日本語 😊");
+    assert.equal(detectEncoding(utf7Bytes).webName, "utf-7");
+    // minConfidence 过滤
+    assert.deepEqual(detectEncodings(encoder.encode("Hello"), { minConfidence: 0.99 }), []);
+    assert.ok(detectEncodings(encoder.encode("Hello"), { minConfidence: 0.7 }).length >= 1);
+});
+
+test("编码注册后编码识别器候选缓存失效", () => {
+    const bytes = new Uint8Array([0x41, 0x80, 0x42]);
+    const before = detectEncodings(bytes, { limit: 500 }).map((x) => x.webName);
+    assert.equal(before.includes("x-test-65400"), false);
+
+    const table = Array.from({ length: 256 }, (_, b) => b < 0x80 ? String.fromCharCode(b) : "\uFFFD").join("");
+    const custom = new SingleByteEncoding({
+        codePage: 65400,
+        webName: "x-test-65400",
+        displayName: "Test Single Byte 65400",
+        names: ["x-test-65400", "test-65400"],
+        table
+    });
+    custom.getBytes("hello"); // 触发实例内部编码表初始化
+    Encoding.registerEncoding(new EncodingInfo(
+        65400,
+        "Test Single Byte 65400",
+        "x-test-65400",
+        ["x-test-65400", "test-65400"],
+        custom
+    ));
+    assert.equal(Encoding.getEncoding(65400), custom);
+    assert.equal(Encoding.getEncoding("x-test-65400"), custom);
+    const after = detectEncodings(bytes, { limit: 500 }).map((x) => x.webName);
+    assert.equal(after.includes("x-test-65400"), true);
+    assert.ok(detectEncodings(bytes, { limit: 500 }).some((x) => x.codePage === 65400));
+});
+
+test("固定参考向量：Big5 / Shift_JIS / EUC-KR / EUC-JP / ISO-2022-JP 家族（Python 标准库对照）", () => {
+    const big5 = Encoding.getEncoding(950);
+    const hkscs = Encoding.getEncoding(951);
+    const classic = Encoding.getEncoding(952);
+    // Big5 classic
+    assert.equal(hex(classic.getBytes("繁體中文")), "c1 63 c5 e9 a4 a4 a4 e5");
+    assert.equal(hex(classic.getBytes("十")), "a4 51");
+    assert.equal(hex(classic.getBytes("€")), "3f");
+    assert.equal(hex(classic.getBytes("䏰")), "3f");
+    // CP950 主映射
+    assert.equal(hex(big5.getBytes("繁體中文")), "c1 63 c5 e9 a4 a4 a4 e5");
+    assert.equal(hex(big5.getBytes("€")), "a3 e1");
+    assert.equal(hex(big5.getBytes("①")), "c7 e9");
+    assert.equal(hex(big5.getBytes("ヾ")), "c6 a1");
+    assert.equal(big5.getString(new Uint8Array([0xc6, 0xa1])), "ヾ");
+    // Big5-HKSCS 独立表
+    assert.equal(hex(hkscs.getBytes("䏰")), "87 40");
+    assert.equal(hex(hkscs.getBytes("①")), "c6 a1");
+    assert.equal(hex(hkscs.getBytes("𠮟")), "8d 40");
+    assert.equal(hkscs.getString(new Uint8Array([0xc6, 0xa1])), "①");
+
+    // Shift_JIS strict vs CP932
+    const cp932 = Encoding.getEncoding(932);
+    const sjis = Encoding.getEncoding(953);
+    assert.equal(hex(cp932.getBytes("日本語")), "93 fa 96 7b 8c ea");
+    assert.equal(hex(cp932.getBytes("①")), "87 40");
+    assert.equal(hex(sjis.getBytes("日本語")), "93 fa 96 7b 8c ea");
+    assert.equal(hex(sjis.getBytes("①")), "3f");
+    assert.equal(hex(sjis.getBytes("〜")), "81 60");
+
+    // EUC-KR strict vs CP949
+    const cp949 = Encoding.getEncoding(949);
+    const euckr = Encoding.getEncoding(51949);
+    assert.equal(hex(cp949.getBytes("한국어")), "c7 d1 b1 b9 be ee");
+    assert.equal(hex(cp949.getBytes("똠")), "8c 63");
+    assert.equal(hex(euckr.getBytes("한국어")), "c7 d1 b1 b9 be ee");
+    assert.equal(hex(euckr.getBytes("똠")), "3f");
+    assert.notEqual(euckr.getString(new Uint8Array([0x8c, 0x63])), "똠");
+    assert.equal(euckr.getString(new Uint8Array([0xb0, 0xa1])), "가");
+    assert.equal(hex(Encoding.getEncoding(20949).getBytes("한국어")), "c7 d1 b1 b9 be ee");
+
+    // EUC-JP base (51932) vs JIS X 0212 (20932)
+    const eucjp = Encoding.getEncoding(51932);
+    const eucjp0212 = Encoding.getEncoding(20932);
+    assert.equal(hex(eucjp.getBytes("日本語")), "c6 fc cb dc b8 ec");
+    assert.equal(hex(eucjp.getBytes("ｱ")), "8e b1");
+    assert.equal(hex(eucjp.getBytes("丂")), "3f");
+    assert.equal(hex(eucjp0212.getBytes("丂")), "8f b0 a1");
+    assert.equal(eucjp0212.getString(new Uint8Array([0x8f, 0xb0, 0xa1])), "丂");
+    assert.equal(eucjp.getString(new Uint8Array([0x8f, 0xb0, 0xa1])), "\uFFFD");
+    assert.equal(hex(Encoding.getEncoding(51936).getBytes("中文")), "d6 d0 ce c4");
+
+    // ISO-2022-JP 50220/50221/50222
+    const jp50220 = Encoding.getEncoding(50220);
+    const jp50221 = Encoding.getEncoding(50221);
+    const jp50222 = Encoding.getEncoding(50222);
+    assert.equal(hex(jp50220.getBytes("日本語")), "1b 24 42 46 7c 4b 5c 38 6c 1b 28 42");
+    assert.equal(hex(jp50220.getBytes("¥‾")), "1b 28 4a 5c 7e 1b 28 42");
+    assert.equal(hex(jp50220.getBytes("ｱｲｳ")), "3f 3f 3f");
+    assert.equal(hex(jp50221.getBytes("ｱｲｳ")), "1b 28 49 31 32 33 1b 28 42");
+    assert.equal(jp50221.getString(new Uint8Array([0x1b, 0x28, 0x49, 0x31, 0x32, 0x33, 0x1b, 0x28, 0x42])), "ｱｲｳ");
+    assert.notEqual(jp50220.getString(new Uint8Array([0x1b, 0x28, 0x49, 0x31, 0x32, 0x33, 0x1b, 0x28, 0x42])), "ｱｲｳ");
+    assert.equal(hex(jp50222.getBytes("日本語ｱｲｳ")), "1b 24 42 46 7c 4b 5c 38 6c 1b 28 42 0e 31 32 33 0f");
+    assert.equal(jp50222.getString(new Uint8Array([0x0e, 0x31, 0x32, 0x33, 0x0f])), "ｱｲｳ");
+    assert.equal(jp50222.getString(new Uint8Array([0x1b, 0x28, 0x49, 0x31, 0x32, 0x33, 0x1b, 0x28, 0x42])), "ｱｲｳ");
+
+    // Big5-Eten / EUC-TW / ISO-2022-CN 固定字节
+    assert.equal(hex(Encoding.getEncoding(20002).getBytes("中文")), "a4 a4 a4 e5");
+    assert.equal(hex(Encoding.getEncoding(51950).getBytes("繁體中文")), "f4 ed fc d5 c4 e3 c5 c6");
+    assert.equal(hex(Encoding.getEncoding(50227).getBytes("中文")), "1b 24 29 41 0e 56 50 4e 44 0f");
+});
+
+test("多码点映射最长匹配（CP950 / Big5-HKSCS / Mac 系列）", () => {
+    const cp950 = Encoding.getEncoding(950);
+    for (const [text, expected] of [["Ê̄", "88 62"], ["Ê̌", "88 64"], ["ê̄", "88 a3"], ["ê̌", "88 a5"]]) {
+        const bytes = cp950.getBytes(text);
+        assert.equal(hex(bytes), expected, text);
+        assert.equal(cp950.getString(bytes), text, text);
+    }
+    assert.equal(cp950.getString(new Uint8Array([0x88, 0x62])), "Ê̄");
+
+    const hkscs = Encoding.getEncoding(951);
+    assert.equal(hkscs.getString(hkscs.getBytes("Ê̄")), "Ê̄");
+    assert.equal(hkscs.getString(hkscs.getBytes("䏰")), "䏰");
+
+    // MacKorean 多码点槽位 0：U+300C U+F87F -> A1 41
+    const macKorean = Encoding.getEncoding(10003);
+    const multi = "\u300c\uf87f";
+    assert.equal(hex(macKorean.getBytes(multi)), "a1 41");
+    assert.equal(macKorean.getString(new Uint8Array([0xa1, 0x41])), multi);
+
+    // MacChineseSimplified 多码点槽位 526 -> A6 D9
+    const macSimp = Encoding.getEncoding(10008);
+    const simpMulti = "\uff0c\uf87e";
+    assert.equal(hex(macSimp.getBytes(simpMulti)), "a6 d9");
+    assert.equal(macSimp.getString(new Uint8Array([0xa6, 0xd9])), simpMulti);
+
+    // 混合文本中的最长匹配不吞掉后续普通字符
+    assert.equal(cp950.getString(cp950.getBytes("AÊ̄B䏰C")), "AÊ̄B䏰C");
 });

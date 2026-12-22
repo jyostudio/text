@@ -1,7 +1,8 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { SINGLE_BYTE_ENCODINGS, SingleByteDescriptor } from "./sbcs-tables";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import UnsupportedEncoding from "./unsupported-encoding.js";
+import { SINGLE_BYTE_ENCODINGS, SingleByteDescriptor } from "./sbcs-tables.js";
 
 /**
  * 创建单字节代码页编解码器。
@@ -93,26 +94,65 @@ for (const descriptor of SINGLE_BYTE_ENCODINGS) {
     ));
 }
 
+// ISO-8859-8-I 与 ISO-8859-8 字节映射相同，只是逻辑/视觉方向不同；使用独立实例以保留自己的代码页与名称。
+{
+    const base = SINGLE_BYTE_ENCODINGS.find((descriptor) => descriptor.codePage === 28598);
+    if (base !== undefined) {
+        const logicalDescriptor: SingleByteDescriptor = {
+            codePage: 38598,
+            webName: "iso-8859-8-i",
+            displayName: "Hebrew (ISO-Logical)",
+            names: ["iso-8859-8-i", "iso-8859-8i", "logical"],
+            table: base.table
+        };
+        const logical = new SingleByteEncoding(logicalDescriptor);
+        instances[logicalDescriptor.webName] = logical;
+        Encoding.registerEncoding(new EncodingInfo(
+            logicalDescriptor.codePage,
+            logicalDescriptor.displayName,
+            logicalDescriptor.webName,
+            logicalDescriptor.names,
+            logical
+        ));
+    }
+}
+
 /**
  * 按 Web 名称索引的单字节编码实例。
  */
 export const SINGLE_BYTE_INSTANCES: Readonly<Record<string, SingleByteEncoding>> = Object.freeze(instances);
 
-// ISO-8859-8-I 与 ISO-8859-8 字节映射相同，只是逻辑/视觉方向不同
-if (instances["iso-8859-8"] !== undefined) {
+// 以下 .NET 代码页缺少可用的权威单字节映射表：保留登记与元数据，但编解码一律抛出 NotSupportedError，
+// 不再静默复用 Latin-1 表。
+const UNSUPPORTED_SINGLE_BYTE: SingleByteDescriptor[] = [
+    {
+        codePage: 20261,
+        webName: "x-cp20261",
+        displayName: "T.61",
+        names: ["x-cp20261", "t61", "t.61", "20261"],
+        table: ""
+    },
+    {
+        codePage: 20269,
+        webName: "x-cp20269",
+        displayName: "ISO 6937 Non-Spacing Accent",
+        names: ["x-cp20269", "iso-6937", "iso6937", "20269"],
+        table: ""
+    },
+    {
+        codePage: 29001,
+        webName: "x-Europa",
+        displayName: "Europa 3",
+        names: ["x-Europa", "x-europa", "europa", "29001"],
+        table: ""
+    }
+];
+for (const descriptor of UNSUPPORTED_SINGLE_BYTE) {
     Encoding.registerEncoding(new EncodingInfo(
-        38598,
-        "Hebrew (ISO-Logical)",
-        "iso-8859-8-i",
-        ["iso-8859-8-i", "iso-8859-8i", "logical"],
-        instances["iso-8859-8"]
+        descriptor.codePage,
+        descriptor.displayName,
+        descriptor.webName,
+        descriptor.names,
+        new UnsupportedEncoding(descriptor.codePage, descriptor.displayName, descriptor.webName, true)
     ));
-}
-
-// 其余 .NET 单字节别名代码页（通用 Latin-1 字符集语义）
-const latin1 = instances["iso-8859-1"];
-if (latin1 !== undefined) {
-    Encoding.registerEncoding(new EncodingInfo(20261, "T.61", "x-cp20261", ["x-cp20261", "t61", "t.61", "20261"], latin1));
-    Encoding.registerEncoding(new EncodingInfo(20269, "ISO 6937 Non-Spacing Accent", "x-cp20269", ["x-cp20269", "iso-6937", "iso6937", "20269"], latin1));
-    Encoding.registerEncoding(new EncodingInfo(29001, "Europa 3", "x-Europa", ["x-Europa", "x-europa", "europa", "29001"], latin1));
 }

@@ -1,26 +1,34 @@
 {
   "name": "@jyostudio/text",
-  "version": "0.2.0",
-  "description": "纯 TypeScript/JavaScript 文本处理库：提供 StringBuilder、完整 .NET 代码页与 Unicode 编码支持（149 个代码页）、编码识别及高性能字符串构建，零运行时外部编码依赖。",
+  "version": "0.2.1",
+  "description": "纯 TypeScript/JavaScript 文本处理库：提供 StringBuilder、157 个已登记代码页（154 个 .NET 官方 ID + 3 个扩展；146 个真实现、11 个明确不支持）、Unicode 编码、编码识别与高性能字符串构建，零运行时外部编码依赖。",
   "source": "src/index.ts",
-  "main": "src/index.ts",
+  "main": "dist/index.js",
   "unpkg": "dist/index.js",
   "jsdelivr": "dist/index.js",
   "type": "module",
   "types": "dist/index.d.ts",
   "typings": "dist/index.d.ts",
   "scripts": {
-    "publish": "npm publish --access public",
     "build": "node build.mjs && tsc -p tsconfig.build.json",
-    "test": "node --test test/algorithms.test.mjs",
-    "doc": "typedoc --options typedoc.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && node --test test/algorithms.test.mjs",
+    "doc": "typedoc --options typedoc.json",
+    "prepack": "npm run build"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jyostudio/text.git"
   },
   "keywords": [
-    "text"
+    "text",
+    "string-builder",
+    "encoding",
+    "charset",
+    "codepage",
+    "unicode",
+    "detector",
+    "typescript"
   ],
   "author": "nivk",
   "license": "MIT",
@@ -36,5 +44,269 @@
     "typedoc": "^0.28.15",
     "typedoc-github-theme": "^0.3.1",
     "typescript": "^5.9.3"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./dist/index.js": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./dist/index": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./dist/encoding-info.js": {
+      "types": "./dist/encoding-info.d.ts",
+      "import": "./dist/encoding-info.js",
+      "default": "./dist/encoding-info.js"
+    },
+    "./dist/encoding-info": {
+      "types": "./dist/encoding-info.d.ts",
+      "import": "./dist/encoding-info.js",
+      "default": "./dist/encoding-info.js"
+    },
+    "./dist/encoding.js": {
+      "types": "./dist/encoding.d.ts",
+      "import": "./dist/encoding.js",
+      "default": "./dist/encoding.js"
+    },
+    "./dist/encoding": {
+      "types": "./dist/encoding.d.ts",
+      "import": "./dist/encoding.js",
+      "default": "./dist/encoding.js"
+    },
+    "./dist/ascii-encoding.js": {
+      "types": "./dist/ascii-encoding.d.ts",
+      "import": "./dist/ascii-encoding.js",
+      "default": "./dist/ascii-encoding.js"
+    },
+    "./dist/ascii-encoding": {
+      "types": "./dist/ascii-encoding.d.ts",
+      "import": "./dist/ascii-encoding.js",
+      "default": "./dist/ascii-encoding.js"
+    },
+    "./dist/utf8-encoding.js": {
+      "types": "./dist/utf8-encoding.d.ts",
+      "import": "./dist/utf8-encoding.js",
+      "default": "./dist/utf8-encoding.js"
+    },
+    "./dist/utf8-encoding": {
+      "types": "./dist/utf8-encoding.d.ts",
+      "import": "./dist/utf8-encoding.js",
+      "default": "./dist/utf8-encoding.js"
+    },
+    "./dist/unicode-encoding.js": {
+      "types": "./dist/unicode-encoding.d.ts",
+      "import": "./dist/unicode-encoding.js",
+      "default": "./dist/unicode-encoding.js"
+    },
+    "./dist/unicode-encoding": {
+      "types": "./dist/unicode-encoding.d.ts",
+      "import": "./dist/unicode-encoding.js",
+      "default": "./dist/unicode-encoding.js"
+    },
+    "./dist/utf32-encoding.js": {
+      "types": "./dist/utf32-encoding.d.ts",
+      "import": "./dist/utf32-encoding.js",
+      "default": "./dist/utf32-encoding.js"
+    },
+    "./dist/utf32-encoding": {
+      "types": "./dist/utf32-encoding.d.ts",
+      "import": "./dist/utf32-encoding.js",
+      "default": "./dist/utf32-encoding.js"
+    },
+    "./dist/utf7-encoding.js": {
+      "types": "./dist/utf7-encoding.d.ts",
+      "import": "./dist/utf7-encoding.js",
+      "default": "./dist/utf7-encoding.js"
+    },
+    "./dist/utf7-encoding": {
+      "types": "./dist/utf7-encoding.d.ts",
+      "import": "./dist/utf7-encoding.js",
+      "default": "./dist/utf7-encoding.js"
+    },
+    "./dist/gb18030-encoding.js": {
+      "types": "./dist/gb18030-encoding.d.ts",
+      "import": "./dist/gb18030-encoding.js",
+      "default": "./dist/gb18030-encoding.js"
+    },
+    "./dist/gb18030-encoding": {
+      "types": "./dist/gb18030-encoding.d.ts",
+      "import": "./dist/gb18030-encoding.js",
+      "default": "./dist/gb18030-encoding.js"
+    },
+    "./dist/gbk-encoding.js": {
+      "types": "./dist/gbk-encoding.d.ts",
+      "import": "./dist/gbk-encoding.js",
+      "default": "./dist/gbk-encoding.js"
+    },
+    "./dist/gbk-encoding": {
+      "types": "./dist/gbk-encoding.d.ts",
+      "import": "./dist/gbk-encoding.js",
+      "default": "./dist/gbk-encoding.js"
+    },
+    "./dist/gb2312-encoding.js": {
+      "types": "./dist/gb2312-encoding.d.ts",
+      "import": "./dist/gb2312-encoding.js",
+      "default": "./dist/gb2312-encoding.js"
+    },
+    "./dist/gb2312-encoding": {
+      "types": "./dist/gb2312-encoding.d.ts",
+      "import": "./dist/gb2312-encoding.js",
+      "default": "./dist/gb2312-encoding.js"
+    },
+    "./dist/big5-encoding.js": {
+      "types": "./dist/big5-encoding.d.ts",
+      "import": "./dist/big5-encoding.js",
+      "default": "./dist/big5-encoding.js"
+    },
+    "./dist/big5-encoding": {
+      "types": "./dist/big5-encoding.d.ts",
+      "import": "./dist/big5-encoding.js",
+      "default": "./dist/big5-encoding.js"
+    },
+    "./dist/shift-jis-encoding.js": {
+      "types": "./dist/shift-jis-encoding.d.ts",
+      "import": "./dist/shift-jis-encoding.js",
+      "default": "./dist/shift-jis-encoding.js"
+    },
+    "./dist/shift-jis-encoding": {
+      "types": "./dist/shift-jis-encoding.d.ts",
+      "import": "./dist/shift-jis-encoding.js",
+      "default": "./dist/shift-jis-encoding.js"
+    },
+    "./dist/euc-jp-encoding.js": {
+      "types": "./dist/euc-jp-encoding.d.ts",
+      "import": "./dist/euc-jp-encoding.js",
+      "default": "./dist/euc-jp-encoding.js"
+    },
+    "./dist/euc-jp-encoding": {
+      "types": "./dist/euc-jp-encoding.d.ts",
+      "import": "./dist/euc-jp-encoding.js",
+      "default": "./dist/euc-jp-encoding.js"
+    },
+    "./dist/iso-2022-jp-encoding.js": {
+      "types": "./dist/iso-2022-jp-encoding.d.ts",
+      "import": "./dist/iso-2022-jp-encoding.js",
+      "default": "./dist/iso-2022-jp-encoding.js"
+    },
+    "./dist/iso-2022-jp-encoding": {
+      "types": "./dist/iso-2022-jp-encoding.d.ts",
+      "import": "./dist/iso-2022-jp-encoding.js",
+      "default": "./dist/iso-2022-jp-encoding.js"
+    },
+    "./dist/euc-kr-encoding.js": {
+      "types": "./dist/euc-kr-encoding.d.ts",
+      "import": "./dist/euc-kr-encoding.js",
+      "default": "./dist/euc-kr-encoding.js"
+    },
+    "./dist/euc-kr-encoding": {
+      "types": "./dist/euc-kr-encoding.d.ts",
+      "import": "./dist/euc-kr-encoding.js",
+      "default": "./dist/euc-kr-encoding.js"
+    },
+    "./dist/hz-gb2312-encoding.js": {
+      "types": "./dist/hz-gb2312-encoding.d.ts",
+      "import": "./dist/hz-gb2312-encoding.js",
+      "default": "./dist/hz-gb2312-encoding.js"
+    },
+    "./dist/hz-gb2312-encoding": {
+      "types": "./dist/hz-gb2312-encoding.d.ts",
+      "import": "./dist/hz-gb2312-encoding.js",
+      "default": "./dist/hz-gb2312-encoding.js"
+    },
+    "./dist/iso-2022-kr-encoding.js": {
+      "types": "./dist/iso-2022-kr-encoding.d.ts",
+      "import": "./dist/iso-2022-kr-encoding.js",
+      "default": "./dist/iso-2022-kr-encoding.js"
+    },
+    "./dist/iso-2022-kr-encoding": {
+      "types": "./dist/iso-2022-kr-encoding.d.ts",
+      "import": "./dist/iso-2022-kr-encoding.js",
+      "default": "./dist/iso-2022-kr-encoding.js"
+    },
+    "./dist/euc-tw-encoding.js": {
+      "types": "./dist/euc-tw-encoding.d.ts",
+      "import": "./dist/euc-tw-encoding.js",
+      "default": "./dist/euc-tw-encoding.js"
+    },
+    "./dist/euc-tw-encoding": {
+      "types": "./dist/euc-tw-encoding.d.ts",
+      "import": "./dist/euc-tw-encoding.js",
+      "default": "./dist/euc-tw-encoding.js"
+    },
+    "./dist/iso-2022-cn-encoding.js": {
+      "types": "./dist/iso-2022-cn-encoding.d.ts",
+      "import": "./dist/iso-2022-cn-encoding.js",
+      "default": "./dist/iso-2022-cn-encoding.js"
+    },
+    "./dist/iso-2022-cn-encoding": {
+      "types": "./dist/iso-2022-cn-encoding.d.ts",
+      "import": "./dist/iso-2022-cn-encoding.js",
+      "default": "./dist/iso-2022-cn-encoding.js"
+    },
+    "./dist/legacy-multibyte-encodings.js": {
+      "types": "./dist/legacy-multibyte-encodings.d.ts",
+      "import": "./dist/legacy-multibyte-encodings.js",
+      "default": "./dist/legacy-multibyte-encodings.js"
+    },
+    "./dist/legacy-multibyte-encodings": {
+      "types": "./dist/legacy-multibyte-encodings.d.ts",
+      "import": "./dist/legacy-multibyte-encodings.js",
+      "default": "./dist/legacy-multibyte-encodings.js"
+    },
+    "./dist/ebcdic-dbcs-encodings.js": {
+      "types": "./dist/ebcdic-dbcs-encodings.d.ts",
+      "import": "./dist/ebcdic-dbcs-encodings.js",
+      "default": "./dist/ebcdic-dbcs-encodings.js"
+    },
+    "./dist/ebcdic-dbcs-encodings": {
+      "types": "./dist/ebcdic-dbcs-encodings.d.ts",
+      "import": "./dist/ebcdic-dbcs-encodings.js",
+      "default": "./dist/ebcdic-dbcs-encodings.js"
+    },
+    "./dist/sbcs-encodings.js": {
+      "types": "./dist/sbcs-encodings.d.ts",
+      "import": "./dist/sbcs-encodings.js",
+      "default": "./dist/sbcs-encodings.js"
+    },
+    "./dist/sbcs-encodings": {
+      "types": "./dist/sbcs-encodings.d.ts",
+      "import": "./dist/sbcs-encodings.js",
+      "default": "./dist/sbcs-encodings.js"
+    },
+    "./dist/encoding-detector.js": {
+      "types": "./dist/encoding-detector.d.ts",
+      "import": "./dist/encoding-detector.js",
+      "default": "./dist/encoding-detector.js"
+    },
+    "./dist/encoding-detector": {
+      "types": "./dist/encoding-detector.d.ts",
+      "import": "./dist/encoding-detector.js",
+      "default": "./dist/encoding-detector.js"
+    },
+    "./dist/string-builder.js": {
+      "types": "./dist/string-builder.d.ts",
+      "import": "./dist/string-builder.js",
+      "default": "./dist/string-builder.js"
+    },
+    "./dist/string-builder": {
+      "types": "./dist/string-builder.d.ts",
+      "import": "./dist/string-builder.js",
+      "default": "./dist/string-builder.js"
+    },
+    "./dist/chunks/*": null,
+    "./dist/*": null
   }
 }

@@ -8,4 +8,3 @@ export declare const GBK_OVERRIDES: [string, number][];
 export declare const GB18030_CHUNKS: (string | number)[][];
 export declare const GB18030_OVERRIDES: [string, number][];
 export declare const GB18030_RANGES: number[][];
-//# sourceMappingURL=gbk-tables.d.ts.map

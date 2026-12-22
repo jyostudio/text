@@ -10,4 +10,3 @@ export interface SingleByteDescriptor {
     table: string;
 }
 export declare const SINGLE_BYTE_ENCODINGS: SingleByteDescriptor[];
-//# sourceMappingURL=sbcs-tables.d.ts.map

@@ -99,8 +99,38 @@ def compress_chunks(slots, rows, cols):
     return chunks, extras
 
 
-def encode_overrides(slots, seqs, codec_name):
+def encode_overrides_all(slots, seqs, codec_names):
     first = {}
+    for idx, value in enumerate(slots):
+        if value and seqs[idx] and value not in first:
+            first[value] = pack_bytes(seqs[idx])
+    overrides = []
+    for value, expected in first.items():
+        canonical = None
+        for codec_name in codec_names:
+            try:
+                canonical = value.encode(codec_name)
+                break
+            except UnicodeEncodeError:
+                continue
+        if canonical is None:
+            continue
+        packed = pack_bytes(canonical)
+        if packed != expected:
+            overrides.append([value, packed])
+    overrides.sort(key=lambda item: tuple(ord(ch) for ch in item[0]))
+    return overrides
+
+
+def encode_overrides(slots, seqs, codec_name):
+    return encode_overrides_all(slots, seqs, [codec_name])
+
+
+def encode_overrides_with_single(single_slots, single_seqs, slots, seqs, codec_name):
+    first = {}
+    for idx, value in enumerate(single_slots):
+        if len(value) == 1 and value not in first:
+            first[value] = single_seqs[idx][0]
     for idx, value in enumerate(slots):
         if len(value) == 1 and value not in first:
             first[value] = pack_bytes(seqs[idx])
@@ -113,8 +143,23 @@ def encode_overrides(slots, seqs, codec_name):
         packed = pack_bytes(canonical)
         if packed != expected:
             overrides.append([value, packed])
-    overrides.sort(key=lambda item: ord(item[0][0]))
+    overrides.sort(key=lambda item: tuple(ord(ch) for ch in item[0]))
     return overrides
+
+
+def single_tables(enc):
+    single_slots = [""] * 256
+    single_seqs = [b""] * 256
+    for byte in range(256):
+        try:
+            decoded = bytes([byte]).decode(enc)
+        except UnicodeDecodeError:
+            continue
+        single_slots[byte] = decoded
+        single_seqs[byte] = bytes([byte])
+    chunks, extras = compress_chunks(single_slots, 1, 256)
+    assert not extras
+    return single_slots, single_seqs, chunks
 
 
 def write_module(filename: str, header: str, lines):
@@ -178,73 +223,95 @@ write_module(
     ],
 )
 
-# Big5-HKSCS
+# Big5 family: classic Big5, CP950, Big5-HKSCS (Python stdlib big5 / cp950 / big5hkscs)
 big5_leads = list(range(0x81, 0xFF))
 big5_trails = list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF))
-big5_slots, big5_seqs = make_slots("big5hkscs", big5_leads, big5_trails)
-big5_chunks, big5_extras = compress_chunks(big5_slots, 126, 157)
-big5_over = encode_overrides(big5_slots, big5_seqs, "big5hkscs")
+big5_slots, big5_seqs = make_slots("big5", big5_leads, big5_trails)
+cp950_slots, cp950_seqs = make_slots("cp950", big5_leads, big5_trails)
+hkscs_slots, hkscs_seqs = make_slots("big5hkscs", big5_leads, big5_trails)
+
+# CP950 compatibility table: Python cp950 is authoritative wherever it defines a slot;
+# undefined CP950 slots fall back to Big5-HKSCS so HKSCS-only characters (e.g. U+00CA U+0304)
+# round-trip through the code page 950 encoding without changing CP950's own mappings.
+cp950_compat_slots = list(cp950_slots)
+cp950_compat_seqs = list(cp950_seqs)
+for i, value in enumerate(hkscs_slots):
+    if not cp950_compat_slots[i] and value:
+        cp950_compat_slots[i] = value
+        cp950_compat_seqs[i] = hkscs_seqs[i]
+
+for label, slots, seqs, codec_names in [
+    ("BIG5_CLASSIC", big5_slots, big5_seqs, ["big5"]),
+    ("CP950", cp950_compat_slots, cp950_compat_seqs, ["cp950", "big5hkscs"]),
+    ("BIG5_HKSCS", hkscs_slots, hkscs_seqs, ["big5hkscs"]),
+]:
+    chunks, extras = compress_chunks(slots, 126, 157)
+    over = encode_overrides_all(slots, seqs, codec_names)
+    print(label, "slots", sum(1 for v in slots if v), "extras", len(extras), "overrides", len(over))
+    globals()[label + "_CHUNKS"] = chunks
+    globals()[label + "_EXTRAS"] = extras
+    globals()[label + "_OVERRIDES"] = over
+
 write_module(
     "big5-tables.ts",
-    "/**\n * 由 Python 标准库 big5hkscs 编解码器生成的 Big5-HKSCS 映射表。\n * 请勿手动修改；通过 scripts/generate-cjk-tables.py 重新生成。\n */",
+    "/**\n * 由 Python 标准库 big5、cp950、big5hkscs 编解码器生成的 Big5 家族映射表。\n * CP950 表以 cp950 为主映射，并在 cp950 未定义的槽位回退到 big5hkscs。\n * 请勿手动修改；通过 scripts/generate-cjk-tables.py 重新生成。\n */",
     [
         "export type ChunkTable = (string | number)[][];",
-        export_chunks("BIG5_CHUNKS", big5_chunks),
-        export_extras("BIG5_EXTRAS", big5_extras),
-        export_overrides("BIG5_OVERRIDES", big5_over),
+        export_chunks("BIG5_CLASSIC_CHUNKS", BIG5_CLASSIC_CHUNKS),
+        export_extras("BIG5_CLASSIC_EXTRAS", BIG5_CLASSIC_EXTRAS),
+        export_overrides("BIG5_CLASSIC_OVERRIDES", BIG5_CLASSIC_OVERRIDES),
+        export_chunks("CP950_CHUNKS", CP950_CHUNKS),
+        export_extras("CP950_EXTRAS", CP950_EXTRAS),
+        export_overrides("CP950_OVERRIDES", CP950_OVERRIDES),
+        export_chunks("BIG5_HKSCS_CHUNKS", BIG5_HKSCS_CHUNKS),
+        export_extras("BIG5_HKSCS_EXTRAS", BIG5_HKSCS_EXTRAS),
+        export_overrides("BIG5_HKSCS_OVERRIDES", BIG5_HKSCS_OVERRIDES),
     ],
 )
 
-# CP932 / Shift_JIS
-cp932_leads = list(range(0x81, 0xA0)) + list(range(0xE0, 0xFD))
-cp932_trails = list(range(0x40, 0x7F)) + list(range(0x80, 0xFD))
-cp932_slots, cp932_seqs = make_slots("cp932", cp932_leads, cp932_trails)
-cp932_chunks, cp932_extras = compress_chunks(cp932_slots, len(cp932_leads), 188)
+# Shift_JIS family: strict JIS X 0208 shift_jis and Microsoft CP932
+sjis_leads = list(range(0x81, 0xA0)) + list(range(0xE0, 0xFD))
+sjis_trails = list(range(0x40, 0x7F)) + list(range(0x80, 0xFD))
+sjis_single_slots, sjis_single_seqs, sjis_single_chunks = single_tables("shift_jis")
+sjis_slots, sjis_seqs = make_slots("shift_jis", sjis_leads, sjis_trails)
+sjis_chunks, sjis_extras = compress_chunks(sjis_slots, len(sjis_leads), 188)
+assert not sjis_extras
+sjis_over = encode_overrides_with_single(sjis_single_slots, sjis_single_seqs, sjis_slots, sjis_seqs, "shift_jis")
+
+cp932_single_slots, cp932_single_seqs, cp932_single_chunks = single_tables("cp932")
+cp932_slots, cp932_seqs = make_slots("cp932", sjis_leads, sjis_trails)
+cp932_chunks, cp932_extras = compress_chunks(cp932_slots, len(sjis_leads), 188)
 assert not cp932_extras
-single_slots = [""] * 256
-single_seqs = [b""] * 256
-for byte in range(256):
-    try:
-        single_slots[byte] = bytes([byte]).decode("cp932")
-        single_seqs[byte] = bytes([byte])
-    except UnicodeDecodeError:
-        pass
-single_chunks, single_extras = compress_chunks(single_slots, 1, 256)
-assert not single_extras
-# Canonical encode overrides considering single-byte mappings first
-first = {}
-for idx, value in enumerate(single_slots):
-    if len(value) == 1 and value not in first:
-        first[value] = single_seqs[idx][0]
-for idx, value in enumerate(cp932_slots):
-    if len(value) == 1 and value not in first:
-        first[value] = pack_bytes(cp932_seqs[idx])
-cp932_over = []
-for value, expected in first.items():
-    try:
-        canonical = value.encode("cp932")
-    except UnicodeEncodeError:
-        continue
-    packed = pack_bytes(canonical)
-    if packed != expected:
-        cp932_over.append([value, packed])
-cp932_over.sort(key=lambda item: ord(item[0][0]))
+cp932_over = encode_overrides_with_single(cp932_single_slots, cp932_single_seqs, cp932_slots, cp932_seqs, "cp932")
+
 write_module(
     "shift-jis-tables.ts",
-    "/**\n * 由 Python 标准库 cp932 编解码器生成的 Shift_JIS/CP932 映射表。\n * 请勿手动修改；通过 scripts/generate-cjk-tables.py 重新生成。\n */",
+    "/**\n * 由 Python 标准库 shift_jis 与 cp932 编解码器生成的独立 Shift_JIS / CP932 映射表。\n * 请勿手动修改；通过 scripts/generate-cjk-tables.py 重新生成。\n */",
     [
         "export type ChunkTable = (string | number)[][];",
-        export_chunks("CP932_SINGLE_CHUNKS", single_chunks),
+        export_chunks("SHIFT_JIS_SINGLE_CHUNKS", sjis_single_chunks),
+        export_chunks("SHIFT_JIS_CHUNKS", sjis_chunks),
+        export_overrides("SHIFT_JIS_OVERRIDES", sjis_over),
+        export_chunks("CP932_SINGLE_CHUNKS", cp932_single_chunks),
         export_chunks("CP932_CHUNKS", cp932_chunks),
         export_overrides("CP932_OVERRIDES", cp932_over),
     ],
 )
+print("Shift_JIS slots:", sum(1 for v in sjis_slots if v), "CP932 slots:", sum(1 for v in cp932_slots if v),
+      "overrides:", len(sjis_over), len(cp932_over))
 
 # EUC-JP
 j0208, s0208, j0212, s0212 = make_eucjp_tables()
 j0208_chunks, j0208_extras = compress_chunks(j0208, 94, 94)
 j0212_chunks, j0212_extras = compress_chunks(j0212, 94, 94)
 assert not j0208_extras and not j0212_extras
+first = {}
+for idx, value in enumerate(j0208):
+    if len(value) == 1 and value not in first:
+        first[value] = pack_bytes(s0208[idx])
+for idx, value in enumerate(j0208):
+    if len(value) == 1 and value not in first:
+        first[value] = pack_bytes(s0208[idx])
 first = {}
 for idx, value in enumerate(j0208):
     if len(value) == 1 and value not in first:
@@ -264,7 +331,7 @@ for value, expected in first.items():
     packed = pack_bytes(canonical)
     if packed != expected:
         eucjp_over.append([value, packed])
-eucjp_over.sort(key=lambda item: ord(item[0][0]))
+eucjp_over.sort(key=lambda item: tuple(ord(ch) for ch in item[0]))
 write_module(
     "euc-jp-tables.ts",
     "/**\n * 由 Python 标准库 euc_jp 编解码器生成的 JIS X 0208 / JIS X 0212 映射表。\n * 请勿手动修改；通过 scripts/generate-cjk-tables.py 重新生成。\n */",
@@ -276,23 +343,33 @@ write_module(
     ],
 )
 
-# CP949 / EUC-KR
+# EUC-KR (strict KS X 1001) and CP949 (UHC extensions)
+euckr_leads = list(range(0xA1, 0xFF))
+euckr_trails = list(range(0xA1, 0xFF))
+euckr_slots, euckr_seqs = make_slots("euc_kr", euckr_leads, euckr_trails)
+euckr_chunks, euckr_extras = compress_chunks(euckr_slots, 94, 94)
+assert not euckr_extras
+euckr_over = encode_overrides_all(euckr_slots, euckr_seqs, ["euc_kr"])
+
 cp949_leads = list(range(0x81, 0xFF))
 cp949_trails = list(range(0x41, 0x5B)) + list(range(0x61, 0x7B)) + list(range(0x81, 0xFF))
 cp949_slots, cp949_seqs = make_slots("cp949", cp949_leads, cp949_trails)
 cp949_chunks, cp949_extras = compress_chunks(cp949_slots, 126, 178)
 assert not cp949_extras
-cp949_over = encode_overrides(cp949_slots, cp949_seqs, "cp949")
+cp949_over = encode_overrides_all(cp949_slots, cp949_seqs, ["cp949"])
 write_module(
     "euc-kr-tables.ts",
-    "/**\n * 由 Python 标准库 cp949 编解码器生成的 EUC-KR/CP949 映射表。\n * 请勿手动修改；通过 scripts/generate-cjk-tables.py 重新生成。\n */",
+    "/**\n * 由 Python 标准库 euc_kr 与 cp949 编解码器生成的独立 EUC-KR / CP949 映射表。\n * 请勿手动修改；通过 scripts/generate-cjk-tables.py 重新生成。\n */",
     [
         "export type ChunkTable = (string | number)[][];",
+        export_chunks("EUC_KR_CHUNKS", euckr_chunks),
+        export_overrides("EUC_KR_OVERRIDES", euckr_over),
         export_chunks("CP949_CHUNKS", cp949_chunks),
         export_overrides("CP949_OVERRIDES", cp949_over),
     ],
 )
 
-print("GBK overrides:", len(gbk_over), "GB18030 overrides:", len(gb18030_over), "Big5 overrides:", len(big5_over),
-      "CP932 overrides:", len(cp932_over), "EUC-JP overrides:", len(eucjp_over), "CP949 overrides:", len(cp949_over))
+print("GBK overrides:", len(gbk_over), "GB18030 overrides:", len(gb18030_over),
+      "EUC-JP overrides:", len(eucjp_over), "EUC-KR slots:", sum(1 for v in euckr_slots if v),
+      "CP949 slots:", sum(1 for v in cp949_slots if v), "overrides:", len(euckr_over), len(cp949_over))
 print("GB18030 ranges:", len(ranges))

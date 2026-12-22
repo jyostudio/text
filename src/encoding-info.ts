@@ -1,5 +1,5 @@
 import overload from "@jyostudio/overload";
-import type Encoding from "./encoding";
+import type Encoding from "./encoding.js";
 
 /**
  * 提供有关编码的基本信息。
@@ -12,7 +12,13 @@ export default class EncodingInfo {
         this.#codePage = codePage;
         this.#displayName = displayName;
         this.#name = name;
-        this.#names = names;
+        const uniqueNames: string[] = [];
+        for (let i = 0; i < names.length; i++) {
+            if (!uniqueNames.includes(names[i])) {
+                uniqueNames.push(names[i]);
+            }
+        }
+        this.#names = Object.freeze(uniqueNames);
         this.#encoding = encoding;
     }).compile();
 
@@ -41,7 +47,7 @@ export default class EncodingInfo {
     /**
      * [私有]可用的编码别名名称列表。
      */
-    #names: string[] = [];
+    #names: readonly string[] = [];
 
     /**
      * [私有]编码对象。
@@ -77,7 +83,7 @@ export default class EncodingInfo {
      * @returns 可用的编码别名名称列表。
      */
     public get names(): string[] {
-        return this.#names;
+        return this.#names.slice();
     }
 
     /**

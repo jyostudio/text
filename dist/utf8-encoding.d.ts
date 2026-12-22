@@ -1,4 +1,4 @@
-import Encoding from "./encoding";
+import Encoding from "./encoding.js";
 /**
  * 表示 Unicode 字符的 UTF-8 字符编码。
  */
@@ -154,4 +154,3 @@ export default class UTF8Encoding extends Encoding {
      */
     getString(bytes: Uint8Array, index: number, count: number): string;
 }
-//# sourceMappingURL=utf8-encoding.d.ts.map

@@ -1,5 +1,8 @@
-import LegacyEncoding from "./legacy-encoding";
+import LegacyEncoding from "./legacy-encoding.js";
 export declare class EBCDIC930Encoding extends LegacyEncoding {
+    constructor();
+}
+export declare class EBCDIC931Encoding extends LegacyEncoding {
     constructor();
 }
 export declare class EBCDIC933Encoding extends LegacyEncoding {
@@ -14,4 +17,3 @@ export declare class EBCDIC937Encoding extends LegacyEncoding {
 export declare class EBCDIC939Encoding extends LegacyEncoding {
     constructor();
 }
-//# sourceMappingURL=ebcdic-dbcs-encodings.d.ts.map

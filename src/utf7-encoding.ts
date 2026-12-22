@@ -1,6 +1,6 @@
 import overload from "@jyostudio/overload";
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
 
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const BASE64_BYTES = new Uint8Array(64);

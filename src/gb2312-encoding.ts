@@ -1,7 +1,7 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { GB2312_TABLE } from "./gb2312-table";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import { GB2312_TABLE } from "./gb2312-table.js";
 
 const GB2312_LEAD_MIN = 0xA1;
 const GB2312_LEAD_MAX = 0xF7;
@@ -134,8 +134,6 @@ export default class GB2312Encoding extends LegacyEncoding {
         "csgb2312",
         "csiso58gb231280",
         "iso-ir-58",
-        "euccn",
-        "euc-cn",
         "x-cp20936"
     ];
 
@@ -157,12 +155,29 @@ export default class GB2312Encoding extends LegacyEncoding {
             GB2312Encoding.#NAMES,
             encoding
         ));
+    }
+}
+
+/**
+ * 表示简体中文 EUC-CN 字符编码（.NET 代码页 51936，与 GB2312-80 使用相同映射但为独立实例）。
+ */
+export class EUCCNEncoding extends LegacyEncoding {
+    static readonly #CODEPAGE = 51936;
+    static readonly #NAME = "euc-cn";
+    static readonly #DISPLAY_NAME = "Chinese Simplified (EUC-CN)";
+    static readonly #NAMES = ["euc-cn", "euccn", "x-cp51936", "51936"];
+
+    public constructor() {
+        super(createGB2312Codec(), EUCCNEncoding.#CODEPAGE, EUCCNEncoding.#DISPLAY_NAME, EUCCNEncoding.#NAME);
+    }
+
+    static {
         Encoding.registerEncoding(new EncodingInfo(
-            51936,
-            "Chinese Simplified (EUC-CN)",
-            GB2312Encoding.#NAME,
-            ["euc-cn", "euccn"],
-            encoding
+            EUCCNEncoding.#CODEPAGE,
+            EUCCNEncoding.#DISPLAY_NAME,
+            EUCCNEncoding.#NAME,
+            EUCCNEncoding.#NAMES,
+            new EUCCNEncoding()
         ));
     }
 }

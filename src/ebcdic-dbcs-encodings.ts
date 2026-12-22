@@ -1,14 +1,16 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import UnsupportedEncoding from "./unsupported-encoding.js";
 import {
     EBCDIC_930_CHUNKS, EBCDIC_930_EXTRAS, EBCDIC_930_SINGLE,
+    EBCDIC_931_CHUNKS, EBCDIC_931_EXTRAS, EBCDIC_931_SINGLE,
     EBCDIC_933_CHUNKS, EBCDIC_933_EXTRAS, EBCDIC_933_SINGLE,
     EBCDIC_935_CHUNKS, EBCDIC_935_EXTRAS, EBCDIC_935_SINGLE,
     EBCDIC_937_CHUNKS, EBCDIC_937_EXTRAS, EBCDIC_937_SINGLE,
     EBCDIC_939_CHUNKS, EBCDIC_939_EXTRAS, EBCDIC_939_SINGLE
-} from "./legacy-multibyte-tables";
-import { appendUnits, buildEncodeMap, buildSlots } from "./dbcs-codec";
+} from "./legacy-multibyte-tables.js";
+import { appendUnits, buildEncodeMap, buildSlots } from "./dbcs-codec.js";
 
 const LEAD_MIN = 0x40;
 const MAX_BYTE = 0xFE;
@@ -131,13 +133,35 @@ function memo(factory: () => LegacyCodec): () => LegacyCodec {
 }
 
 const codec930 = memo(() => createEbcdicDbcsCodec(EBCDIC_930_SINGLE, EBCDIC_930_CHUNKS, EBCDIC_930_EXTRAS));
+const codec931 = memo(() => createEbcdicDbcsCodec(EBCDIC_931_SINGLE, EBCDIC_931_CHUNKS, EBCDIC_931_EXTRAS));
 const codec933 = memo(() => createEbcdicDbcsCodec(EBCDIC_933_SINGLE, EBCDIC_933_CHUNKS, EBCDIC_933_EXTRAS));
 const codec935 = memo(() => createEbcdicDbcsCodec(EBCDIC_935_SINGLE, EBCDIC_935_CHUNKS, EBCDIC_935_EXTRAS));
 const codec937 = memo(() => createEbcdicDbcsCodec(EBCDIC_937_SINGLE, EBCDIC_937_CHUNKS, EBCDIC_937_EXTRAS));
 const codec939 = memo(() => createEbcdicDbcsCodec(EBCDIC_939_SINGLE, EBCDIC_939_CHUNKS, EBCDIC_939_EXTRAS));
 
-function registerAlias(instance: LegacyEncoding, codePage: number, webName: string, displayName: string, names: string[]): void {
+function registerReal(
+    codePage: number,
+    displayName: string,
+    webName: string,
+    names: string[],
+    instance: LegacyEncoding
+): void {
     Encoding.registerEncoding(new EncodingInfo(codePage, displayName, webName, names, instance));
+}
+
+function registerUnsupported(
+    codePage: number,
+    displayName: string,
+    webName: string,
+    names: string[]
+): void {
+    Encoding.registerEncoding(new EncodingInfo(
+        codePage,
+        displayName,
+        webName,
+        names,
+        new UnsupportedEncoding(codePage, displayName, webName)
+    ));
 }
 
 export class EBCDIC930Encoding extends LegacyEncoding {
@@ -145,9 +169,16 @@ export class EBCDIC930Encoding extends LegacyEncoding {
         super(codec930(), 50930, "Japanese (EBCDIC Katakana Extended)", "x-ebcdic-japanese");
     }
     static {
-        const instance = new EBCDIC930Encoding();
-        registerAlias(instance, 50930, "x-ebcdic-japanese", "Japanese (EBCDIC Katakana Extended)", ["x-ebcdic-japanese", "ibm-930", "ibm930", "cp930", "930"]);
-        registerAlias(instance, 50931, "x-ebcdic-japanese-us", "Japanese (EBCDIC US-Canada Extended)", ["x-ebcdic-japanese-us", "50931"]);
+        registerReal(50930, "Japanese (EBCDIC Katakana Extended)", "x-ebcdic-japanese", ["x-ebcdic-japanese", "ibm-930", "ibm930", "cp930", "930"], new EBCDIC930Encoding());
+    }
+}
+
+export class EBCDIC931Encoding extends LegacyEncoding {
+    public constructor() {
+        super(codec931(), 50931, "Japanese (EBCDIC US-Canada Extended)", "x-ebcdic-japanese-us");
+    }
+    static {
+        registerReal(50931, "Japanese (EBCDIC US-Canada Extended)", "x-ebcdic-japanese-us", ["x-ebcdic-japanese-us", "ibm-931", "ibm931", "cp931", "50931"], new EBCDIC931Encoding());
     }
 }
 
@@ -156,9 +187,8 @@ export class EBCDIC933Encoding extends LegacyEncoding {
         super(codec933(), 50933, "Korean (EBCDIC Extended)", "x-ebcdic-korean");
     }
     static {
-        const instance = new EBCDIC933Encoding();
-        registerAlias(instance, 50933, "x-ebcdic-korean", "Korean (EBCDIC Extended)", ["x-ebcdic-korean", "ibm-933", "ibm933", "cp933", "933"]);
-        registerAlias(instance, 20833, "x-EBCDIC-KoreanExtended", "IBM EBCDIC Korean Extended", ["x-EBCDIC-KoreanExtended", "x-ebcdic-koreanextended", "20833"]);
+        registerReal(50933, "Korean (EBCDIC Extended)", "x-ebcdic-korean", ["x-ebcdic-korean", "ibm-933", "ibm933", "cp933", "933"], new EBCDIC933Encoding());
+        registerUnsupported(20833, "IBM EBCDIC Korean Extended", "x-EBCDIC-KoreanExtended", ["x-EBCDIC-KoreanExtended", "x-ebcdic-koreanextended", "20833"]);
     }
 }
 
@@ -167,9 +197,8 @@ export class EBCDIC935Encoding extends LegacyEncoding {
         super(codec935(), 50935, "Chinese Simplified (EBCDIC Extended)", "x-ebcdic-chinese-simplified");
     }
     static {
-        const instance = new EBCDIC935Encoding();
-        registerAlias(instance, 50935, "x-ebcdic-chinese-simplified", "Chinese Simplified (EBCDIC Extended)", ["x-ebcdic-chinese-simplified", "ibm-935", "ibm935", "cp935", "935"]);
-        registerAlias(instance, 50936, "x-ebcdic-chinese", "Chinese Simplified (EBCDIC)", ["x-ebcdic-chinese", "50936"]);
+        registerReal(50935, "Chinese Simplified (EBCDIC Extended)", "x-ebcdic-chinese-simplified", ["x-ebcdic-chinese-simplified", "ibm-935", "ibm935", "cp935", "935"], new EBCDIC935Encoding());
+        registerUnsupported(50936, "Chinese Simplified (EBCDIC)", "x-ebcdic-chinese", ["x-ebcdic-chinese", "50936"]);
     }
 }
 
@@ -178,8 +207,7 @@ export class EBCDIC937Encoding extends LegacyEncoding {
         super(codec937(), 50937, "Chinese Traditional (EBCDIC)", "x-ebcdic-chinese-traditional");
     }
     static {
-        const instance = new EBCDIC937Encoding();
-        registerAlias(instance, 50937, "x-ebcdic-chinese-traditional", "Chinese Traditional (EBCDIC)", ["x-ebcdic-chinese-traditional", "ibm-937", "ibm937", "cp937", "937"]);
+        registerReal(50937, "Chinese Traditional (EBCDIC)", "x-ebcdic-chinese-traditional", ["x-ebcdic-chinese-traditional", "ibm-937", "ibm937", "cp937", "937"], new EBCDIC937Encoding());
     }
 }
 
@@ -188,7 +216,6 @@ export class EBCDIC939Encoding extends LegacyEncoding {
         super(codec939(), 50939, "Japanese (EBCDIC Latin Extended)", "x-ebcdic-japanese-latin");
     }
     static {
-        const instance = new EBCDIC939Encoding();
-        registerAlias(instance, 50939, "x-ebcdic-japanese-latin", "Japanese (EBCDIC Latin Extended)", ["x-ebcdic-japanese-latin", "ibm-939", "ibm939", "cp939", "939"]);
+        registerReal(50939, "Japanese (EBCDIC Latin Extended)", "x-ebcdic-japanese-latin", ["x-ebcdic-japanese-latin", "ibm-939", "ibm939", "cp939", "939"], new EBCDIC939Encoding());
     }
 }

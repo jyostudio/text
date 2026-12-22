@@ -1,6 +1,7 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import UnsupportedEncoding from "./unsupported-encoding.js";
 import {
     BIG5_ETEN_CHUNKS, BIG5_ETEN_EXTRAS, BIG5_ETEN_SINGLE,
     JOHAB_CHUNKS, JOHAB_EXTRAS, JOHAB_SINGLE,
@@ -8,8 +9,8 @@ import {
     MAC_CHINESE_TRAD_CHUNKS, MAC_CHINESE_TRAD_EXTRAS, MAC_CHINESE_TRAD_SINGLE,
     MAC_JAPANESE_CHUNKS, MAC_JAPANESE_EXTRAS, MAC_JAPANESE_SINGLE,
     MAC_KOREAN_CHUNKS, MAC_KOREAN_EXTRAS, MAC_KOREAN_SINGLE
-} from "./legacy-multibyte-tables";
-import { DbcsTable, buildEncodeMap, buildSlots, decodeDbcs, encodeWithMap } from "./dbcs-codec";
+} from "./legacy-multibyte-tables.js";
+import { DbcsTable, buildEncodeMap, buildSlots, decodeDbcs, encodeWithMap } from "./dbcs-codec.js";
 
 function createCodec(
     singleArray: (string | null)[],
@@ -197,9 +198,33 @@ export class Big5EtenEncoding extends LegacyEncoding {
     static {
         const instance = new Big5EtenEncoding();
         Encoding.registerEncoding(new EncodingInfo(20002, "Chinese Traditional (Eten)", "x_Chinese-Eten", ["x_Chinese-Eten", "x-cp20002", "big5-eten", "20002"], instance));
-        Encoding.registerEncoding(new EncodingInfo(20001, "Chinese Traditional (TCA)", "x-cp20001", ["x-cp20001", "20001"], instance));
-        Encoding.registerEncoding(new EncodingInfo(20003, "Chinese Traditional (IBM5550)", "x-cp20003", ["x-cp20003", "20003"], instance));
-        Encoding.registerEncoding(new EncodingInfo(20004, "Chinese Traditional (TeleText)", "x-cp20004", ["x-cp20004", "20004"], instance));
-        Encoding.registerEncoding(new EncodingInfo(20005, "Chinese Traditional (Wang)", "x-cp20005", ["x-cp20005", "20005"], instance));
+        Encoding.registerEncoding(new EncodingInfo(
+            20001,
+            "Chinese Traditional (TCA)",
+            "x-cp20001",
+            ["x-cp20001", "20001"],
+            new UnsupportedEncoding(20001, "Chinese Traditional (TCA)", "x-cp20001")
+        ));
+        Encoding.registerEncoding(new EncodingInfo(
+            20003,
+            "Chinese Traditional (IBM5550)",
+            "x-cp20003",
+            ["x-cp20003", "20003"],
+            new UnsupportedEncoding(20003, "Chinese Traditional (IBM5550)", "x-cp20003")
+        ));
+        Encoding.registerEncoding(new EncodingInfo(
+            20004,
+            "Chinese Traditional (TeleText)",
+            "x-cp20004",
+            ["x-cp20004", "20004"],
+            new UnsupportedEncoding(20004, "Chinese Traditional (TeleText)", "x-cp20004")
+        ));
+        Encoding.registerEncoding(new EncodingInfo(
+            20005,
+            "Chinese Traditional (Wang)",
+            "x-cp20005",
+            ["x-cp20005", "20005"],
+            new UnsupportedEncoding(20005, "Chinese Traditional (Wang)", "x-cp20005")
+        ));
     }
 }

@@ -1,11 +1,24 @@
 import overload from "@jyostudio/overload";
 import List, { ReadOnlyList } from "@jyostudio/list";
-import EncodingInfo from "./encoding-info";
+import EncodingInfo from "./encoding-info.js";
 
 /**
  * 存储已注册的编码信息的列表。
  */
 const ENCODINGS = new List<EncodingInfo>(Object as any);
+
+/**
+ * 注册表版本号；每次注册新编码时递增，用于让编码识别器等缓存失效。
+ */
+let registryVersion = 0;
+
+/**
+ * [内部]获取当前编码注册表版本号。
+ * @returns 注册表版本号。
+ */
+export function getEncodingRegistryVersion(): number {
+    return registryVersion;
+}
 
 /**
  * [私有]Encoding 抽象构造函数的参数校验。
@@ -17,6 +30,7 @@ const emptyConstructorOverload = overload([], function (): void { }).compile();
  */
 const registerEncodingOverload = overload([EncodingInfo], function (encodingInfo: EncodingInfo): void {
     ENCODINGS.add(encodingInfo);
+    registryVersion++;
 }).compile();
 
 /**
@@ -28,13 +42,17 @@ const getEncodingOverload = overload()
             throw new RangeError("codePage 超出范围。");
         }
 
+        const targetCodePage = codePage === 0 ? 65001 : codePage;
         for (let i = 0; i < ENCODINGS.length; i++) {
             const encodingInfo = ENCODINGS[i];
-            if (encodingInfo !== null && encodingInfo.codePage === codePage) {
+            if (encodingInfo !== null && encodingInfo.codePage === targetCodePage) {
                 return encodingInfo.getEncoding();
             }
         }
 
+        if (codePage === 0) {
+            throw new Error("未找到默认编码（UTF-8）。");
+        }
         throw new Error("未找到编码。");
     })
     .add([String], function (name: string): Encoding {
@@ -45,8 +63,12 @@ const getEncodingOverload = overload()
                 continue;
             }
 
-            for (let n = 0; n < encodingInfo.names.length; n++) {
-                if (encodingInfo.names[n] === _name) {
+            if (encodingInfo.name.toLowerCase() === _name) {
+                return encodingInfo.getEncoding();
+            }
+            const names = encodingInfo.names;
+            for (let n = 0; n < names.length; n++) {
+                if (names[n].toLowerCase() === _name) {
                     return encodingInfo.getEncoding();
                 }
             }
@@ -183,6 +205,14 @@ export default abstract class Encoding {
      * @returns 如果当前 Encoding 为只读，则为 true；否则为 false。 默认值为 true。
      */
     public get isReadOnly() {
+        return true;
+    }
+
+    /**
+     * 在派生类中重写时，获取一个值，该值指示当前编码是否在本库中真实实现（而非明确不支持的占位）。
+     * @returns 如果当前编码受支持，则为 true；否则为 false。
+     */
+    public get isSupported() {
         return true;
     }
 

@@ -88,19 +88,107 @@ export function buildEncodeMap(
 
 /**
  * 按编码映射将字符串编码为字节数组。无法编码的字符替换为 `?`。
+ * 支持多码点（组合字符）映射，按最长前缀优先匹配。
  * @param text 待编码的字符串。
  * @param map Unicode 字符串到打包字节的映射。
  * @param maxBytesPerChar 每个 UTF-16 码元允许的最大字节数。
  * @returns 编码后的字节数组。
  */
+interface MultiCodePointNode {
+    children?: Map<string, MultiCodePointNode>;
+    value?: number;
+}
+
+const multiCodePointIndexes = new WeakMap<Map<string, number>, Map<string, MultiCodePointNode>>();
+
+/**
+ * 为包含多码点键的编码映射构建（并缓存）码点前缀树。
+ * @param map Unicode 字符串到打包字节的映射。
+ * @returns 首码点到前缀树节点的索引。
+ */
+function getMultiCodePointRoots(map: Map<string, number>): Map<string, MultiCodePointNode> {
+    let roots = multiCodePointIndexes.get(map);
+    if (roots !== undefined) {
+        return roots;
+    }
+
+    roots = new Map<string, MultiCodePointNode>();
+    for (const [key, value] of map) {
+        let first = true;
+        let node: MultiCodePointNode | undefined;
+        let rootKey = "";
+        for (const cp of key) {
+            if (first) {
+                first = false;
+                if (key.length === cp.length) {
+                    break;
+                }
+                rootKey = cp;
+                node = roots.get(rootKey);
+                if (node === undefined) {
+                    node = {};
+                    roots.set(rootKey, node);
+                }
+                continue;
+            }
+            if (node === undefined) {
+                break;
+            }
+            if (node.children === undefined) {
+                node.children = new Map<string, MultiCodePointNode>();
+            }
+            let child = node.children.get(cp);
+            if (child === undefined) {
+                child = {};
+                node.children.set(cp, child);
+            }
+            node = child;
+        }
+        if (!first && node !== undefined) {
+            node.value = value;
+        }
+    }
+    multiCodePointIndexes.set(map, roots);
+    return roots;
+}
+
 export function encodeWithMap(text: string, map: Map<string, number>, maxBytesPerChar: number): Uint8Array {
     const out = new Uint8Array(text.length * maxBytesPerChar);
     let pos = 0;
+    const multiRoots = getMultiCodePointRoots(map);
     for (let i = 0; i < text.length;) {
         const codePoint = text.codePointAt(i) as number;
         const ch = codePoint > 0xFFFF ? text.slice(i, i + 2) : text[i];
-        i += codePoint > 0xFFFF ? 2 : 1;
-        const code = map.get(ch);
+        let code: number | undefined;
+        let nextIndex = i + ch.length;
+
+        const root = multiRoots.get(ch);
+        if (root !== undefined) {
+            let node: MultiCodePointNode | undefined = root;
+            let scan = nextIndex;
+            if (node.value !== undefined) {
+                code = node.value;
+            }
+            while (node !== undefined && node.children !== undefined && scan < text.length) {
+                const nextCodePoint = text.codePointAt(scan) as number;
+                const nextCh = nextCodePoint > 0xFFFF ? text.slice(scan, scan + 2) : text[scan];
+                const child = node.children.get(nextCh);
+                if (child === undefined) {
+                    break;
+                }
+                node = child;
+                scan += nextCh.length;
+                if (node.value !== undefined) {
+                    code = node.value;
+                    nextIndex = scan;
+                }
+            }
+        }
+
+        i = nextIndex;
+        if (code === undefined) {
+            code = map.get(ch);
+        }
         if (code === undefined) {
             out[pos++] = 0x3F;
         } else if (code > 0xFFFF) {

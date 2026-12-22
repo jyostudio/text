@@ -1,4 +1,4 @@
-import type Encoding from "./encoding";
+import type Encoding from "./encoding.js";
 /**
  * 提供有关编码的基本信息。
  */
@@ -47,4 +47,3 @@ export default class EncodingInfo {
      */
     getEncoding(): Encoding;
 }
-//# sourceMappingURL=encoding-info.d.ts.map

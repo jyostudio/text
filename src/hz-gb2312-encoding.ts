@@ -1,7 +1,7 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { GB2312_TABLE } from "./gb2312-table";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import { GB2312_TABLE } from "./gb2312-table.js";
 
 const HZ_COLUMNS = 94;
 const HZ_LEAD_MIN = 0xA1;

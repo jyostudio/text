@@ -1,6 +1,6 @@
 import overload from "@jyostudio/overload";
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
 
 const nativeTextEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
 const nativeTextDecoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { ignoreBOM: true }) : null;

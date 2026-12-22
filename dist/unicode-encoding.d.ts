@@ -1,4 +1,4 @@
-import Encoding from "./encoding";
+import Encoding from "./encoding.js";
 /**
  * 表示 Unicode 字符的 UTF-16 字符编码。
  */
@@ -160,4 +160,3 @@ export default class UnicodeEncoding extends Encoding {
      */
     getString(bytes: Uint8Array, index: number, count: number): string;
 }
-//# sourceMappingURL=unicode-encoding.d.ts.map

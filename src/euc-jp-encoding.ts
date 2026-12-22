@@ -1,27 +1,22 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { EUCJP_OVERRIDES, JIS0208_CHUNKS, JIS0212_CHUNKS } from "./euc-jp-tables";
-import { appendUnits, buildSlots, encodeWithMap } from "./dbcs-codec";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import { EUCJP_OVERRIDES, JIS0208_CHUNKS, JIS0212_CHUNKS } from "./euc-jp-tables.js";
+import { appendUnits, buildSlots, encodeWithMap } from "./dbcs-codec.js";
 
 const JIS_COLUMNS = 94;
 
-let cachedCodec: LegacyCodec | null = null;
-
 /**
- * 获取 EUC-JP 编解码器。
+ * 创建 EUC-JP 编解码器。
+ * @param includeJis0212 是否支持 JIS X 0212（0x8F 前缀）。
  * @returns 编解码器。
  */
-function getEUCJPCodec(): LegacyCodec {
-    if (cachedCodec !== null) {
-        return cachedCodec;
-    }
-
+function createEUCJPCodec(includeJis0212: boolean): LegacyCodec {
     const jis0208 = buildSlots(JIS0208_CHUNKS, JIS_COLUMNS * JIS_COLUMNS);
-    const jis0212 = buildSlots(JIS0212_CHUNKS, JIS_COLUMNS * JIS_COLUMNS);
+    const jis0212 = includeJis0212 ? buildSlots(JIS0212_CHUNKS, JIS_COLUMNS * JIS_COLUMNS) : [];
     let encodeMap: Map<string, number> | null = null;
 
-    cachedCodec = {
+    return {
         encode(text: string): Uint8Array {
             if (encodeMap === null) {
                 const map = new Map<string, number>();
@@ -33,12 +28,14 @@ function getEUCJPCodec(): LegacyCodec {
                         map.set(value, ((0xA1 + row) << 8) | (0xA1 + col));
                     }
                 }
-                for (let i = 0; i < jis0212.length; i++) {
-                    const value = jis0212[i];
-                    if (value !== undefined && !map.has(value)) {
-                        const row = Math.floor(i / JIS_COLUMNS);
-                        const col = i % JIS_COLUMNS;
-                        map.set(value, (0x8F << 16) | ((0xA1 + row) << 8) | (0xA1 + col));
+                if (includeJis0212) {
+                    for (let i = 0; i < jis0212.length; i++) {
+                        const value = jis0212[i];
+                        if (value !== undefined && !map.has(value)) {
+                            const row = Math.floor(i / JIS_COLUMNS);
+                            const col = i % JIS_COLUMNS;
+                            map.set(value, (0x8F << 16) | ((0xA1 + row) << 8) | (0xA1 + col));
+                        }
                     }
                 }
                 for (let i = 0; i < 63; i++) {
@@ -48,6 +45,9 @@ function getEUCJPCodec(): LegacyCodec {
                     map.set(String.fromCharCode(i), i);
                 }
                 for (const [value, code] of EUCJP_OVERRIDES) {
+                    if (!includeJis0212 && code > 0xFFFF) {
+                        continue;
+                    }
                     map.set(value, code);
                 }
                 encodeMap = map;
@@ -83,7 +83,14 @@ function getEUCJPCodec(): LegacyCodec {
                         i++;
                     }
                 } else if (first === 0x8F) {
-                    if (i + 2 < end) {
+                    if (!includeJis0212) {
+                        units.push(0xFFFD);
+                        if (i + 2 < end && bytes[i + 1] >= 0xA1 && bytes[i + 1] <= 0xFE && bytes[i + 2] >= 0xA1 && bytes[i + 2] <= 0xFE) {
+                            i += 3;
+                        } else {
+                            i++;
+                        }
+                    } else if (i + 2 < end) {
                         const second = bytes[i + 1];
                         const third = bytes[i + 2];
                         if (second >= 0xA1 && second <= 0xFE && third >= 0xA1 && third <= 0xFE) {
@@ -141,42 +148,60 @@ function getEUCJPCodec(): LegacyCodec {
             return result;
         }
     };
-    return cachedCodec;
 }
 
+function memo(factory: () => LegacyCodec): () => LegacyCodec {
+    let cached: LegacyCodec | null = null;
+    return () => cached ??= factory();
+}
+
+const eucJPBaseCodec = memo(() => createEUCJPCodec(false));
+const eucJP0212Codec = memo(() => createEUCJPCodec(true));
+
 /**
- * 表示日文 EUC-JP 字符编码。
+ * 表示日文 EUC-JP 字符编码（JIS X 0208 + JIS X 0201 半角片假名，不含 JIS X 0212）。
  */
 export default class EUCJPEncoding extends LegacyEncoding {
-    static #CODEPAGE = 51932;
-    static #NAME = "euc-jp";
-    static #DISPLAY_NAME = "Japanese (EUC)";
-    static #NAMES = ["euc-jp", "eucjp", "euc_jp", "x-euc-jp", "cseucpkdfmtjapanese"];
+    static readonly #CODEPAGE = 51932;
+    static readonly #NAME = "euc-jp";
+    static readonly #DISPLAY_NAME = "Japanese (EUC)";
+    static readonly #NAMES = ["euc-jp", "eucjp", "euc_jp", "x-euc-jp", "cseucpkdfmtjapanese"];
 
     public constructor() {
-        super(
-            getEUCJPCodec(),
-            EUCJPEncoding.#CODEPAGE,
-            EUCJPEncoding.#DISPLAY_NAME,
-            EUCJPEncoding.#NAME
-        );
+        super(eucJPBaseCodec(), EUCJPEncoding.#CODEPAGE, EUCJPEncoding.#DISPLAY_NAME, EUCJPEncoding.#NAME);
     }
 
     static {
-        const encoding = new EUCJPEncoding();
         Encoding.registerEncoding(new EncodingInfo(
             EUCJPEncoding.#CODEPAGE,
             EUCJPEncoding.#DISPLAY_NAME,
             EUCJPEncoding.#NAME,
             EUCJPEncoding.#NAMES,
-            encoding
+            new EUCJPEncoding()
         ));
+    }
+}
+
+/**
+ * 表示包含 JIS X 0212（0x8F 前缀）的 EUC-JP 字符编码（.NET 代码页 20932）。
+ */
+export class EUCJP0212Encoding extends LegacyEncoding {
+    static readonly #CODEPAGE = 20932;
+    static readonly #NAME = "euc-jp-0212";
+    static readonly #DISPLAY_NAME = "Japanese (JIS 0208-1990 and 0212-1990)";
+    static readonly #NAMES = ["euc-jp-0212", "x-euc-jp-0212", "euc-jp-jisx0212", "eucjp-0212", "20932"];
+
+    public constructor() {
+        super(eucJP0212Codec(), EUCJP0212Encoding.#CODEPAGE, EUCJP0212Encoding.#DISPLAY_NAME, EUCJP0212Encoding.#NAME);
+    }
+
+    static {
         Encoding.registerEncoding(new EncodingInfo(
-            20932,
-            "Japanese (JIS 0208-1990 and 0212-1990)",
-            EUCJPEncoding.#NAME,
-            ["euc-jp", "eucjp"],
-            encoding
+            EUCJP0212Encoding.#CODEPAGE,
+            EUCJP0212Encoding.#DISPLAY_NAME,
+            EUCJP0212Encoding.#NAME,
+            EUCJP0212Encoding.#NAMES,
+            new EUCJP0212Encoding()
         ));
     }
 }

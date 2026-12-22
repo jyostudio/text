@@ -1,6 +1,6 @@
 import overload from "@jyostudio/overload";
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
 
 /**
  * 计算字符串按 UTF-32 编码后的标量值数量。
@@ -227,7 +227,7 @@ export default class UTF32Encoding extends Encoding {
      * @returns 与 IANA 注册的编码的名称。
      */
     public override get webName() {
-        return UTF32Encoding.#NAME;
+        return this.#bigEndian ? "utf-32BE" : UTF32Encoding.#NAME;
     }
 
     /**
@@ -458,7 +458,7 @@ export default class UTF32Encoding extends Encoding {
         Encoding.registerEncoding(new EncodingInfo(
             UTF32Encoding.#UTF32_BE_CODEPAGE,
             UTF32Encoding.#DISPLAY_NAME + " (Big-Endian)",
-            UTF32Encoding.#NAME,
+            "utf-32BE",
             UTF32Encoding.#NAMES.concat(["utf32be", "utf32-be", "utf32_be", "utf-32be", "utf-32-be", "utf_32_be", "utf-32_be", "utf_32-be"]),
             new UTF32Encoding(true, true)
         ));

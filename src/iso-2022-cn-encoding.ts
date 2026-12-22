@@ -1,9 +1,10 @@
-import Encoding from "./encoding";
-import EncodingInfo from "./encoding-info";
-import LegacyEncoding, { LegacyCodec } from "./legacy-encoding";
-import { GB2312_TABLE } from "./gb2312-table";
-import { EUC_TW_CHUNKS, EUC_TW_EXTRAS } from "./legacy-multibyte-tables";
-import { appendUnits, buildSlots } from "./dbcs-codec";
+import Encoding from "./encoding.js";
+import EncodingInfo from "./encoding-info.js";
+import LegacyEncoding, { LegacyCodec } from "./legacy-encoding.js";
+import UnsupportedEncoding from "./unsupported-encoding.js";
+import { GB2312_TABLE } from "./gb2312-table.js";
+import { EUC_TW_CHUNKS, EUC_TW_EXTRAS } from "./legacy-multibyte-tables.js";
+import { appendUnits, buildSlots } from "./dbcs-codec.js";
 
 const COLUMNS = 94;
 const PLANE_CELLS = 94 * 94;
@@ -183,6 +184,12 @@ export default class ISO2022CNEncoding extends LegacyEncoding {
     static {
         const encoding = new ISO2022CNEncoding();
         Encoding.registerEncoding(new EncodingInfo(ISO2022CNEncoding.#CODEPAGE, ISO2022CNEncoding.#DISPLAY_NAME, ISO2022CNEncoding.#NAME, ISO2022CNEncoding.#NAMES, encoding));
-        Encoding.registerEncoding(new EncodingInfo(50229, "Chinese Traditional (ISO-2022)", "iso-2022-tw", ["iso-2022-tw", "x-cp50229", "50229"], encoding));
+        Encoding.registerEncoding(new EncodingInfo(
+            50229,
+            "Chinese Traditional (ISO-2022)",
+            "iso-2022-tw",
+            ["iso-2022-tw", "x-cp50229", "50229"],
+            new UnsupportedEncoding(50229, "Chinese Traditional (ISO-2022)", "iso-2022-tw")
+        ));
     }
 }

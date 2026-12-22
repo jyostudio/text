@@ -134,7 +134,7 @@ for cp, display in win_displays.items():
     codec = "cp874" if cp == 874 else f"cp{cp}"
     names = [f"windows-{cp}", f"cp{cp}", f"x-cp{cp}", f"ms{cp}"]
     if cp == 874:
-        names += ["tis-620", "iso-8859-11", "windows-874"]
+        names += ["tis-620"]
     add(codec, cp, f"windows-{cp}", display, names)
 
 # DOS OEM code pages

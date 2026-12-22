@@ -254,4 +254,3 @@ export default class StringBuilder {
      */
     toString(startIndex: number, length: number): string;
 }
-//# sourceMappingURL=string-builder.d.ts.map

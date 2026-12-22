@@ -42,13 +42,6 @@ export declare function buildSlots(chunks: ChunkTable, total: number, extras?: [
  * @returns Unicode 字符串到打包字节的映射。
  */
 export declare function buildEncodeMap(slots: (string | undefined)[], pack: (index: number) => number, overrides?: [string, number][], initial?: Map<string, number>): Map<string, number>;
-/**
- * 按编码映射将字符串编码为字节数组。无法编码的字符替换为 `?`。
- * @param text 待编码的字符串。
- * @param map Unicode 字符串到打包字节的映射。
- * @param maxBytesPerChar 每个 UTF-16 码元允许的最大字节数。
- * @returns 编码后的字节数组。
- */
 export declare function encodeWithMap(text: string, map: Map<string, number>, maxBytesPerChar: number): Uint8Array;
 /**
  * 将字符串中的 UTF-16 码元追加到输出数组。
@@ -65,4 +58,3 @@ export declare function appendUnits(units: number[], value: string): void;
  * @returns 解码后的字符串。
  */
 export declare function decodeDbcs(bytes: Uint8Array, start: number, count: number, table: DbcsTable): string;
-//# sourceMappingURL=dbcs-codec.d.ts.map

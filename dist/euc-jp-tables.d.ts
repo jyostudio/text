@@ -6,4 +6,3 @@ export type ChunkTable = (string | number)[][];
 export declare const JIS0208_CHUNKS: (string | number)[][];
 export declare const JIS0212_CHUNKS: (string | number)[][];
 export declare const EUCJP_OVERRIDES: [string, number][];
-//# sourceMappingURL=euc-jp-tables.d.ts.map
